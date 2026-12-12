@@ -1,0 +1,223 @@
+name: Release
+
+# Push a tag such as v0.1.0 and this workflow builds everything and publishes
+# a GitHub Release:
+#   Windows 64-bit + 32-bit : RustGet_<ver>_<arch>_portable.exe  (single file, no install)
+#                             RustGet_<ver>_<arch>_setup.exe     (installer)
+#   Linux x86_64 + aarch64  : .AppImage (runs on any distro), .deb, .rpm, portable .tar.gz
+#   Browser extension       : RustGet_extension_<ver>.zip
+#   SHA256SUMS.txt
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and release (e.g. v0.1.0). It must already exist."
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  APP: RustGet
+
+jobs:
+  meta:
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.m.outputs.tag }}
+      version: ${{ steps.m.outputs.version }}
+      prerelease: ${{ steps.m.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - id: m
+        shell: bash
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="$(grep -m1 '^version' src-tauri/Cargo.toml | sed 's/.*"\(.*\)".*/\1/')"
+          CONF="$(python3 -c "import json;print(json.load(open('src-tauri/tauri.conf.json'))['version'])")"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG does not match src-tauri/Cargo.toml version $VERSION"; exit 1
+          fi
+          if [ "$CONF" != "$VERSION" ]; then
+            echo "::error::tauri.conf.json version $CONF does not match Cargo.toml version $VERSION"; exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          case "$VERSION" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
+
+  windows:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+          - arch: x86
+            target: i686-pc-windows-msvc
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: win-${{ matrix.arch }}
+
+      # aws-lc-sys (pulled in by the torrent engine) needs NASM on 32-bit Windows.
+      - uses: ilammy/setup-nasm@v1
+
+      - name: Install tauri-cli
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build installer (NSIS) and executable
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set +e
+          cargo tauri build --target ${{ matrix.target }} --bundles nsis --features torrent -- --locked
+          STATUS=$?
+          set -e
+          if [ $STATUS -ne 0 ]; then
+            if [ "${{ matrix.arch }}" = "x86" ]; then
+              echo "::warning::32-bit build with torrent support failed; rebuilding WITHOUT torrent support."
+              cargo tauri build --target ${{ matrix.target }} --bundles nsis -- --locked
+              echo "NO_TORRENT=1" >> "$GITHUB_ENV"
+            else
+              exit $STATUS
+            fi
+          fi
+
+      - name: Collect files
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -e
+          mkdir dist
+          REL="target/${{ matrix.target }}/release"
+          cp "$REL/rustget.exe" "dist/${APP}_${VERSION}_${{ matrix.arch }}_portable.exe"
+          SETUP="$(ls "$REL"/bundle/nsis/*-setup.exe | head -n1)"
+          cp "$SETUP" "dist/${APP}_${VERSION}_${{ matrix.arch }}_setup.exe"
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+            deb: amd64
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+            deb: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      # Ubuntu 22.04 on purpose: the AppImage is linked against an older glibc,
+      # so it keeps working on older distros too.
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf rpm file xdg-utils desktop-file-utils build-essential pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-${{ matrix.arch }}
+
+      - name: Install tauri-cli
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build AppImage, deb and rpm
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          NO_STRIP: "true"
+        run: cargo tauri build --bundles appimage,deb,rpm --features torrent -- --locked
+
+      - name: Collect files
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -e
+          mkdir -p dist stage/RustGet
+          B=target/release/bundle
+          cp "$B"/appimage/*.AppImage "dist/${APP}_${VERSION}_linux_${{ matrix.arch }}.AppImage"
+          cp "$B"/deb/*.deb            "dist/${APP}_${VERSION}_linux_${{ matrix.arch }}.deb"
+          cp "$B"/rpm/*.rpm            "dist/${APP}_${VERSION}_linux_${{ matrix.arch }}.rpm"
+          # Portable tarball: needs WebKitGTK from the distro, keeps its data next to itself.
+          cp target/release/rustget stage/RustGet/rustget
+          cp src-tauri/icons/128x128.png stage/RustGet/rustget.png
+          cp README.md LICENSE stage/RustGet/
+          touch stage/RustGet/portable.txt
+          tar -C stage -czf "dist/${APP}_${VERSION}_linux_${{ matrix.arch }}_portable.tar.gz" RustGet
+          chmod +x "dist/${APP}_${VERSION}_linux_${{ matrix.arch }}.AppImage"
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [meta, windows, linux]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Extension zip, checksums and release notes
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -e
+          (cd extension && zip -qr "../dist/${APP}_extension_${VERSION}.zip" . -x "*.DS_Store")
+          (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          sed "s/{{VERSION}}/${VERSION}/g" .github/release-notes.md > RELEASE_BODY.md
+          if [ -f CHANGELOG.md ]; then
+            echo "" >> RELEASE_BODY.md
+            echo "---" >> RELEASE_BODY.md
+            awk -v v="## [${VERSION}]" 'index($0,v)==1{p=1;next} /^## \[/{if(p)exit} p' CHANGELOG.md >> RELEASE_BODY.md
+          fi
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: RustGet ${{ needs.meta.outputs.version }}
+          body_path: RELEASE_BODY.md
+          prerelease: ${{ needs.meta.outputs.prerelease == 'true' }}
+          fail_on_unmatched_files: true
+          files: dist/*

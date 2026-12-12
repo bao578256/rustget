@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RustGet</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="logo.svg" alt="" width="28" height="28">
+        <span>RustGet</span>
+      </div>
+      <nav>
+        <button class="nav active" data-view="downloads"><span class="ico">⬇</span><span data-i18n="nav_downloads">Tải xuống</span><span class="badge" id="badge-active" hidden>0</span></button>
+        <button class="nav" data-view="settings"><span class="ico">⚙</span><span data-i18n="nav_settings">Cài đặt</span></button>
+        <button class="nav" data-view="about"><span class="ico">ⓘ</span><span data-i18n="nav_about">Giới thiệu</span></button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="speed-box">
+          <div class="speed-label" data-i18n="total_speed">Tổng tốc độ</div>
+          <div class="speed-val" id="total-speed">0 B/s</div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- DOWNLOADS -->
+      <section id="view-downloads" class="view active">
+        <header class="addbar">
+          <div class="url-wrap">
+            <input id="url" type="text" spellcheck="false" autocomplete="off"
+                   data-i18n-ph="url_ph" placeholder="Dán liên kết video, tập tin hoặc magnet…">
+            <button id="btn-check" class="ghost" data-i18n-title="check" title="Kiểm tra liên kết">🔍</button>
+          </div>
+          <select id="quality" title="Chất lượng">
+            <option value="best" data-i18n="q_best">Tốt nhất</option>
+            <option value="2160">2160p (4K)</option>
+            <option value="1440">1440p</option>
+            <option value="1080">1080p</option>
+            <option value="720">720p</option>
+            <option value="480">480p</option>
+            <option value="mp3">MP3</option>
+            <option value="m4a">M4A</option>
+          </select>
+          <select id="conns" title="Số luồng"></select>
+          <button id="btn-add" class="primary" data-i18n="download">Tải xuống</button>
+        </header>
+        <div id="preview" class="preview" hidden></div>
+
+        <div class="toolbar">
+          <div class="tabs">
+            <button class="tab active" data-filter="all" data-i18n="f_all">Tất cả</button>
+            <button class="tab" data-filter="active" data-i18n="f_active">Đang tải</button>
+            <button class="tab" data-filter="done" data-i18n="f_done">Hoàn tất</button>
+            <button class="tab" data-filter="error" data-i18n="f_error">Lỗi</button>
+          </div>
+          <div class="tools">
+            <button id="btn-resume-all" class="ghost" data-i18n="resume_all">Tiếp tục tất cả</button>
+            <button id="btn-pause-all" class="ghost" data-i18n="pause_all">Tạm dừng tất cả</button>
+            <button id="btn-clear" class="ghost" data-i18n="clear_done">Xóa mục đã xong</button>
+          </div>
+        </div>
+
+        <div id="list" class="list"></div>
+        <div id="empty" class="empty">
+          <div class="empty-ico">⬇</div>
+          <div data-i18n="empty">Chưa có tác vụ nào. Dán một liên kết ở phía trên để bắt đầu.</div>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="view-settings" class="view">
+        <h2 data-i18n="nav_settings">Cài đặt</h2>
+
+        <div class="card">
+          <h3 data-i18n="s_general">Chung</h3>
+          <label class="row"><span data-i18n="s_language">Ngôn ngữ</span>
+            <select id="s-language"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
+          </label>
+          <label class="row"><span data-i18n="s_dir">Thư mục tải về</span>
+            <span class="inline"><input id="s-dir" type="text" spellcheck="false"><button id="btn-pick" class="ghost" data-i18n="browse">Chọn…</button></span>
+          </label>
+          <label class="row"><span data-i18n="s_conns">Số luồng mỗi tập tin (kiểu IDM)</span>
+            <select id="s-conns"></select>
+          </label>
+          <label class="row"><span data-i18n="s_concurrent">Số tập tin tải cùng lúc</span>
+            <input id="s-concurrent" type="number" min="1" max="16">
+          </label>
+          <label class="row"><span data-i18n="s_proxy">Proxy (tùy chọn)</span>
+            <input id="s-proxy" type="text" spellcheck="false" placeholder="http://127.0.0.1:7890 | socks5://…">
+          </label>
+        </div>
+
+        <div class="card">
+          <h3 data-i18n="s_clip">Bắt liên kết từ clipboard</h3>
+          <label class="row check"><input id="s-clip" type="checkbox"><span data-i18n="s_clip_watch">Theo dõi clipboard</span></label>
+          <label class="row check"><input id="s-clip-auto" type="checkbox"><span data-i18n="s_clip_auto">Tự động tải khi sao chép liên kết (không hỏi)</span></label>
+        </div>
+
+        <div class="card">
+          <h3 data-i18n="s_ext">Tiện ích trình duyệt</h3>
+          <p class="muted" data-i18n="s_ext_help">Dùng cho Chrome, Edge, Cốc Cốc, Brave, Opera và mọi trình duyệt nhân Chromium. Xem README để cài thư mục extension.</p>
+          <label class="row check"><input id="s-bridge" type="checkbox"><span data-i18n="s_bridge">Cho phép tiện ích trình duyệt gửi liên kết tới ứng dụng</span></label>
+          <label class="row"><span data-i18n="s_port">Cổng cục bộ</span>
+            <input id="s-port" type="number" min="1024" max="65535">
+          </label>
+        </div>
+
+        <div class="card">
+          <h3 data-i18n="s_tools">Công cụ</h3>
+          <div class="row"><span>yt-dlp</span><span class="inline"><span id="t-ytdlp" class="muted">…</span><button id="btn-ytdlp" class="ghost" data-i18n="install_update">Cài đặt / Cập nhật</button></span></div>
+          <div class="row"><span>FFmpeg</span><span class="inline"><span id="t-ffmpeg" class="muted">…</span><button id="btn-ffmpeg" class="ghost" data-i18n="install">Cài đặt</button></span></div>
+          <div class="row"><span>Torrent</span><span id="t-torrent" class="muted">…</span></div>
+        </div>
+
+        <div class="actions"><button id="btn-save" class="primary" data-i18n="save">Lưu cài đặt</button></div>
+      </section>
+
+      <!-- ABOUT -->
+      <section id="view-about" class="view">
+        <h2>RustGet <span class="muted" id="about-ver"></span></h2>
+        <div class="card">
+          <p data-i18n="about_1">Trình tải xuống viết bằng Rust: tải đa luồng như IDM (tới 64 luồng, tiếp tục khi bị gián đoạn), tải video/âm thanh qua yt-dlp, hàng đợi, bắt link từ clipboard và tiện ích trình duyệt.</p>
+          <p class="muted" data-i18n="about_2">Chỉ tải những nội dung bạn có quyền tải. Tuân thủ điều khoản của từng trang web và luật bản quyền.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toasts" class="toasts"></div>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

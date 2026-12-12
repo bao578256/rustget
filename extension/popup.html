@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { width: 300px; margin: 0; font: 13px "Segoe UI", system-ui, sans-serif; background: #151a22; color: #e6e9ef; }
+    header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #262d39; font-weight: 700; font-size: 15px; }
+    header img { width: 22px; height: 22px; }
+    .dot { margin-left: auto; width: 10px; height: 10px; border-radius: 50%; background: #6b7280; }
+    .dot.on { background: #22c55e; }
+    .body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+    label.chk { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+    label.chk input { accent-color: #f97316; }
+    .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+    input[type=number], select { background: #0e1116; color: inherit; border: 1px solid #262d39; border-radius: 8px; padding: 6px 8px; width: 110px; }
+    button { background: #f97316; color: #111; font-weight: 700; border: 0; border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    .muted { color: #8b94a5; font-size: 12px; }
+    #msg { min-height: 16px; }
+  </style>
+</head>
+<body>
+  <header><img src="icons/icon32.png" alt=""><span>RustGet</span><span class="dot" id="dot"></span></header>
+  <div class="body">
+    <div id="status" class="muted"></div>
+    <label class="chk"><input type="checkbox" id="intercept"><span id="l-intercept"></span></label>
+    <label class="chk"><input type="checkbox" id="cookies"><span id="l-cookies"></span></label>
+    <div class="row"><span id="l-min"></span><input type="number" id="min" min="0" step="1"></div>
+    <div class="row"><span id="l-port"></span><input type="number" id="port" min="1024" max="65535"></div>
+    <div class="row"><span id="l-quality"></span>
+      <select id="quality">
+        <option value="best">Best</option><option value="2160">2160p</option><option value="1440">1440p</option>
+        <option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option>
+        <option value="mp3">MP3</option><option value="m4a">M4A</option>
+      </select>
+    </div>
+    <button id="page"></button>
+    <div id="msg" class="muted"></div>
+  </div>
+  <script src="common.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

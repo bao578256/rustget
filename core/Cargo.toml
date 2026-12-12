@@ -1,0 +1,43 @@
+[package]
+name = "rustget-core"
+version = "0.1.0"
+edition = "2021"
+description = "Download engine for RustGet: multi-connection HTTP (IDM-style), yt-dlp wrapper, queue, clipboard watcher, browser-extension bridge"
+
+[features]
+default = []
+torrent = ["dep:librqbit"]
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+percent-encoding = "2"
+url = "2"
+log = "0.4"
+dirs = "6"
+arboard = { version = "3", default-features = false }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dependencies.reqwest]
+version = "0.12"
+default-features = false
+features = ["rustls-tls", "stream", "json"]
+
+[dependencies.axum]
+version = "0.8"
+default-features = false
+features = ["http1", "tokio", "json"]
+
+[dependencies.librqbit]
+version = "8"
+optional = true
+default-features = false
+features = ["rust-tls"]
+
+[dev-dependencies]
+tempfile = "3"
