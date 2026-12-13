@@ -2,6 +2,11 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/). Mục mới nhất ở trên cùng; workflow phát hành chèn mục khớp với phiên bản vào mô tả Release.
 
+## [0.1.1] - 2026-12-13
+
+### Sửa lỗi
+- yt-dlp: sửa lỗi "Requested format is not available" khi tải YouTube (không còn ép User-Agent trình duyệt; nếu bộ chọn định dạng không khớp thì tự thử lại với lựa chọn mặc định của yt-dlp).
+
 ## [0.1.0] - 2026-12-12
 
 ### Thêm mới
