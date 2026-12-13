@@ -1,3 +1,6 @@
+> ⚠️ **EXPERIMENTAL / THỬ NGHIỆM.** Bản này mới được kiểm thử trên Linux; các bản Windows chưa được thử trên máy thật. Có thể còn lỗi, hãy báo qua Issues.
+> ⚠️ **EXPERIMENTAL.** Tested on Linux only so far; the Windows builds have not been tried on real machines yet. Expect bugs, and please report them in Issues.
+
 ## Tải về · Downloads
 
 | Hệ điều hành / OS | Tập tin / File | Ghi chú / Notes |

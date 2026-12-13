@@ -48,7 +48,8 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          case "$VERSION" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
+          # 0.x and any -suffix versions are published as EXPERIMENTAL pre-releases.
+          case "$VERSION" in 0.*|*-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
 
   windows:
     needs: meta
@@ -216,7 +217,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.meta.outputs.tag }}
-          name: RustGet ${{ needs.meta.outputs.version }}
+          name: RustGet ${{ needs.meta.outputs.version }}${{ needs.meta.outputs.prerelease == 'true' && ' (EXPERIMENTAL)' || '' }}
           body_path: RELEASE_BODY.md
           prerelease: ${{ needs.meta.outputs.prerelease == 'true' }}
           fail_on_unmatched_files: true
