@@ -2,7 +2,7 @@
 //! download with progress.
 
 use crate::http_dl::{self, HttpParams};
-use crate::types::{DlError, MediaInfo, Settings};
+use crate::types::{DlError, MediaInfo, Settings, DEFAULT_UA};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -223,7 +223,8 @@ fn common_args(
     if let Some(p) = proxy.as_deref().filter(|s| !s.trim().is_empty()) {
         args.extend(["--proxy".into(), p.into()]);
     }
-    if !ua.is_empty() {
+    // yt-dlp impersonates its own clients; a custom UA breaks YouTube formats.
+    if !ua.is_empty() && ua != DEFAULT_UA {
         args.extend(["--user-agent".into(), ua.into()]);
     }
     if let Some(r) = referer.as_deref().filter(|s| !s.is_empty()) {
@@ -352,6 +353,16 @@ async fn kill_tree(child: &mut tokio::process::Child) {
 }
 
 pub async fn download(p: MediaParams, prog: Arc<MediaProgress>, cancel: CancellationToken) -> Result<PathBuf, DlError> {
+    match download_once(&p, &prog, &cancel, false).await {
+        Err(DlError::Msg(m)) if m.contains("format is not available") => {
+            // Our format selector found nothing: let yt-dlp choose by itself.
+            download_once(&p, &prog, &cancel, true).await
+        }
+        r => r,
+    }
+}
+
+async fn download_once(p: &MediaParams, prog: &Arc<MediaProgress>, cancel: &CancellationToken, default_fmt: bool) -> Result<PathBuf, DlError> {
     tokio::fs::create_dir_all(&p.dir).await?;
     let mut args: Vec<String> = vec![
         "--quiet".into(),
@@ -374,7 +385,13 @@ pub async fn download(p: MediaParams, prog: Arc<MediaProgress>, cancel: Cancella
         args.push("--windows-filenames".into());
     }
     common_args(&mut args, &p.proxy, &p.user_agent, &p.referer, &p.cookies, &p.ffmpeg);
-    args.extend(format_args(&p.quality, p.ffmpeg.is_some()));
+    if default_fmt {
+        if p.ffmpeg.is_some() {
+            args.extend(["--merge-output-format".into(), "mp4".into()]);
+        }
+    } else {
+        args.extend(format_args(&p.quality, p.ffmpeg.is_some()));
+    }
     args.push("--".into());
     args.push(p.url.clone());
 
