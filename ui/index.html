@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-layout="omniget">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,14 +15,24 @@
         <span>RustGet</span>
       </div>
 
-      <nav class="navgroup">
+      <nav class="navgroup omni-only">
+        <button class="nav active" data-view="home"><i data-ic="home"></i><span data-i18n="nav_home">Trang chủ</span></button>
+        <button class="nav" data-view="downloads"><i data-ic="download"></i><span data-i18n="nav_downloads">Tải xuống</span><b class="cnt" id="c-dl">0</b></button>
+      </nav>
+      <div class="navtitle omni-only" data-i18n="nav_app">ỨNG DỤNG</div>
+      <nav class="navgroup omni-only">
+        <button class="nav" data-view="settings"><i data-ic="gear"></i><span data-i18n="nav_settings">Cài đặt</span><em class="upd-badge" id="nav-upd" hidden data-i18n="upd_badge">CẬP NHẬT</em></button>
+        <button class="nav" data-view="about"><i data-ic="info"></i><span data-i18n="nav_about">Giới thiệu</span></button>
+      </nav>
+
+      <nav class="navgroup prism-only">
         <button class="nav active" data-scope="all"><i data-ic="grid"></i><span data-i18n="sc_all">Tất cả tác vụ</span><b class="cnt" id="c-all">0</b></button>
         <button class="nav" data-scope="unfinished"><i data-ic="clock"></i><span data-i18n="sc_unfinished">Chưa xong</span><b class="cnt" id="c-unfinished">0</b></button>
         <button class="nav" data-scope="finished"><i data-ic="check"></i><span data-i18n="sc_finished">Đã xong</span><b class="cnt" id="c-finished">0</b></button>
       </nav>
 
-      <div class="navtitle" data-i18n="categories">DANH MỤC</div>
-      <nav class="navgroup">
+      <div class="navtitle prism-only" data-i18n="categories">DANH MỤC</div>
+      <nav class="navgroup prism-only">
         <button class="nav" data-scope="cat:video"><i data-ic="video"></i><span data-i18n="cat_video">Video</span><b class="cnt" id="c-video">0</b></button>
         <button class="nav" data-scope="cat:music"><i data-ic="music"></i><span data-i18n="cat_music">Âm nhạc</span><b class="cnt" id="c-music">0</b></button>
         <button class="nav" data-scope="cat:docs"><i data-ic="file"></i><span data-i18n="cat_docs">Tài liệu</span><b class="cnt" id="c-docs">0</b></button>
@@ -32,7 +42,7 @@
         <button class="nav" data-scope="cat:other"><i data-ic="dots"></i><span data-i18n="cat_other">Khác</span><b class="cnt" id="c-other">0</b></button>
       </nav>
 
-      <div class="sidebar-foot">
+      <div class="sidebar-foot prism-only">
         <div class="speed-box">
           <div class="speed-label" data-i18n="total_speed">TỔNG TỐC ĐỘ</div>
           <div class="speed-val" id="total-speed">0 B/s</div>
@@ -45,7 +55,30 @@
       </div>
     </aside>
 
+    <div class="content">
+    <div id="update-banner" class="banner" hidden>
+      <span id="upd-text"></span>
+      <span class="grow"></span>
+      <button id="btn-upd-now" class="banner-btn" data-i18n="upd_now">Cập nhật ngay</button>
+      <button id="btn-upd-x" class="banner-x" title="x"><i data-ic="x"></i></button>
+    </div>
     <main class="main">
+      <section id="view-home" class="home" hidden>
+        <div class="hero">
+          <div class="hero-logo"><img src="logo.svg" alt="" width="92" height="92"></div>
+          <h1 data-i18n="home_title">Dán liên kết. Lấy tập tin.</h1>
+          <p class="muted" data-i18n="home_sub">Video, âm thanh, hình ảnh và torrent từ hơn 1.000 trang, lưu thẳng vào thư mục của bạn. Không tài khoản, không quảng cáo.</p>
+          <label class="bigsearch"><i data-ic="search"></i><input id="home-url" type="text" spellcheck="false" autocomplete="off" data-i18n-ph="home_ph" placeholder="Dán liên kết, magnet hoặc .torrent"><kbd>Ctrl+V</kbd></label>
+          <div class="hero-links">
+            <button class="linkbtn" id="h-many"><i data-ic="list"></i><span data-i18n="many_links">Nhiều liên kết cùng lúc</span></button>
+            <button class="linkbtn" id="h-adv"><i data-ic="sliders"></i><span data-i18n="adv_opts">Tùy chọn nâng cao</span></button>
+          </div>
+          <div class="home-stats" id="home-stats"></div>
+          <div class="home-sup muted" data-i18n="supports">Hỗ trợ YouTube, TikTok, Facebook, Instagram và hơn 1.000 trang</div>
+        </div>
+        <div class="home-foot muted" data-i18n="home_foot">Chỉ tải nội dung bạn có quyền tải.</div>
+      </section>
+      <div id="view-downloads" class="view">
       <div class="toolbar">
         <button id="btn-open-add" class="primary add"><i data-ic="plus"></i><span data-i18n="add_url">Thêm liên kết</span></button>
         <button class="icon-btn" id="btn-resume-sel" data-i18n-title="resume" title="Tiếp tục"><i data-ic="play"></i></button>
@@ -98,7 +131,9 @@
         <span class="grow"></span>
         <span id="st-dir" class="muted"></span>
       </footer>
+      </div>
     </main>
+    </div>
   </div>
 
   <!-- ADD URL -->
@@ -107,7 +142,7 @@
       <header class="m-head"><h2 data-i18n="add_url">Thêm liên kết</h2><button class="icon-btn" data-close><i data-ic="x"></i></button></header>
       <div class="m-body">
         <div class="url-wrap">
-          <input id="url" type="text" spellcheck="false" autocomplete="off" data-i18n-ph="url_ph" placeholder="Dán liên kết video, tập tin hoặc magnet…">
+          <textarea id="url" rows="3" spellcheck="false" autocomplete="off" data-i18n-ph="url_ph" placeholder="Dán liên kết video, tập tin hoặc magnet… (mỗi dòng một liên kết)"></textarea>
           <button id="btn-check" class="icon-btn" data-i18n-title="check" title="Kiểm tra liên kết"><i data-ic="search"></i></button>
         </div>
         <div id="preview" class="preview" hidden></div>
@@ -151,6 +186,8 @@
             <div class="group">
               <label class="srow"><div><b data-i18n="s_language">Ngôn ngữ</b></div>
                 <select id="s-language"><option value="vi">Tiếng Việt</option><option value="en">English</option></select></label>
+              <label class="srow"><div><b data-i18n="s_auto_update">Tự kiểm tra cập nhật khi mở ứng dụng</b></div>
+                <input id="s-autoupd" type="checkbox" class="switch"></label>
               <label class="srow"><div><b data-i18n="s_clip_watch">Theo dõi clipboard</b><small data-i18n="s_clip_help">Phát hiện liên kết bạn vừa sao chép.</small></div>
                 <input id="s-clip" type="checkbox" class="switch"></label>
               <label class="srow"><div><b data-i18n="s_clip_auto">Tự động tải khi sao chép liên kết</b><small data-i18n="s_clip_auto_help">Không hỏi lại.</small></div>
@@ -165,6 +202,11 @@
               <button id="btn-restart" class="primary small" data-i18n="restart_now">Khởi động lại ngay</button>
             </div>
             <div class="group">
+              <div class="srow col"><div><b data-i18n="s_layout">Kiểu giao diện</b><small data-i18n="s_layout_help">OmniGet: trang chủ dán liên kết, menu phẳng. Prism: bảng tải xuống kèm danh mục.</small></div>
+                <div id="layout-opts" class="seg">
+                  <button data-layout="omniget">OmniGet</button>
+                  <button data-layout="prism">Prism</button>
+                </div></div>
               <div class="srow col"><div><b data-i18n="s_theme">Chế độ màu</b></div>
                 <div id="theme-opts" class="seg">
                   <button data-theme="dark" data-i18n="th_dark">Tối</button>
@@ -228,10 +270,81 @@
             <h3>RustGet <span class="muted" id="about-ver"></span></h3>
             <p data-i18n="about_1">Trình tải xuống viết bằng Rust.</p>
             <p class="muted" data-i18n="about_2">Chỉ tải những nội dung bạn có quyền tải.</p>
+            <div class="group" style="margin:14px 0">
+              <div class="srow"><div><b data-i18n="s_updates">Cập nhật</b><small id="upd-status">…</small></div>
+                <span class="inline"><button id="btn-upd-check" class="ghost" data-i18n="upd_check">Kiểm tra cập nhật</button><button id="btn-upd-apply" class="primary" hidden data-i18n="upd_now">Cập nhật ngay</button></span></div>
+            </div>
+            <button id="btn-show-welcome" class="ghost" data-i18n="show_welcome">Xem lại màn hình chào</button>
           </section>
         </div>
       </div>
       <footer class="m-foot"><span class="grow"></span><button class="ghost" data-close data-i18n="close">Đóng</button><button id="btn-save" class="primary" data-i18n="save">Lưu cài đặt</button></footer>
+    </div>
+  </div>
+
+
+  <!-- WELCOME (first run only) -->
+  <div id="dlg-welcome" class="overlay" hidden>
+    <div class="modal wiz" role="dialog" aria-modal="true">
+      <div class="dots" id="w-dots"><i></i><i></i><i></i><i></i></div>
+
+      <section class="wstep active" data-step="0">
+        <img src="logo.svg" alt="" width="64" height="64">
+        <h2 data-i18n="w0_title">Chào mừng đến với RustGet</h2>
+        <p class="muted" data-i18n="w0_text">Trình tải xuống đa luồng viết bằng Rust. Mình thiết lập nhanh vài bước để mọi thứ sẵn sàng.</p>
+        <ul class="feat">
+          <li><i data-ic="download"></i><span data-i18n="w0_f1">Tải tập tin đa luồng, tiếp tục khi gián đoạn</span></li>
+          <li><i data-ic="video"></i><span data-i18n="w0_f2">Tải video và âm thanh qua yt-dlp</span></li>
+          <li><i data-ic="window"></i><span data-i18n="w0_f3">Nhận tải xuống từ Chrome, Edge, Cốc Cốc và các trình duyệt Chromium</span></li>
+        </ul>
+        <label class="field w-lang"><span data-i18n="s_language">Ngôn ngữ</span>
+          <select id="w-language"><option value="vi">Tiếng Việt</option><option value="en">English</option></select></label>
+      </section>
+
+      <section class="wstep" data-step="1">
+        <h2 data-i18n="w1_title">Công cụ tải video</h2>
+        <p class="muted" data-i18n="w1_text">yt-dlp dùng để tải video; FFmpeg ghép hình và tiếng, chuyển MP3/M4A. Thiếu công cụ nào, bạn có thể tải ngay.</p>
+        <div class="group">
+          <div class="srow"><div><b>yt-dlp</b><small id="w-ytdlp">…</small></div><button id="w-btn-ytdlp" class="ghost" data-i18n="download_tool">Tải về</button></div>
+          <div class="srow"><div><b>FFmpeg</b><small id="w-ffmpeg">…</small></div><button id="w-btn-ffmpeg" class="ghost" data-i18n="download_tool">Tải về</button></div>
+        </div>
+        <div id="w-tools-ask" class="note" hidden>
+          <span id="w-tools-ask-text"></span>
+          <button id="w-btn-all" class="primary small" data-i18n="download_missing">Tải các công cụ còn thiếu</button>
+        </div>
+        <p class="muted small-note" id="w-ffmpeg-os" hidden data-i18n="w1_linux">Trên Linux/macOS hãy cài FFmpeg bằng trình quản lý gói (apt, dnf, brew…).</p>
+      </section>
+
+      <section class="wstep" data-step="2">
+        <h2 data-i18n="w2_title">Tiện ích trình duyệt</h2>
+        <p class="muted" data-i18n="w2_text">Tiện ích giúp RustGet nhận tải xuống trực tiếp từ trình duyệt. Mình tải nó từ GitHub về máy cho bạn.</p>
+        <div class="group">
+          <div class="srow"><div><b data-i18n="w2_pkg">Gói tiện ích</b><small id="w-ext-state">…</small></div><button id="w-btn-ext" class="primary" data-i18n="w2_get">Tải từ GitHub</button></div>
+        </div>
+        <div id="w-ext-help" hidden>
+          <div class="muted small-note" data-i18n="w2_note">Chromium không cho ứng dụng tự cài tiện ích ngoài cửa hàng, nên còn 3 thao tác cuối trong trình duyệt:</div>
+          <ol class="howto">
+            <li data-i18n="w2_s1">Bấm "Mở trang tiện ích" bên dưới cho trình duyệt của bạn.</li>
+            <li data-i18n="w2_s2">Bật "Chế độ dành cho nhà phát triển" ở góc trang.</li>
+            <li><span data-i18n="w2_s3">Bấm "Tải tiện ích đã giải nén" và chọn thư mục này:</span>
+              <div class="pathbox"><code id="w-ext-path"></code><button id="w-btn-copy" class="ghost small" data-i18n="copy">Sao chép</button><button id="w-btn-folder" class="ghost small" data-i18n="open_folder">Mở thư mục</button></div></li>
+          </ol>
+          <div id="w-browsers" class="browsers"></div>
+        </div>
+      </section>
+
+      <section class="wstep" data-step="3">
+        <div class="done-ico"><i data-ic="check"></i></div>
+        <h2 data-i18n="w3_title">Mọi thứ đã sẵn sàng</h2>
+        <p class="muted" data-i18n="w3_text">Bạn có thể đổi màu, hình nền và các tùy chọn khác trong Cài đặt. Màn hình này chỉ hiện ở lần mở đầu tiên; muốn xem lại, vào Cài đặt → Giới thiệu.</p>
+      </section>
+
+      <footer class="m-foot">
+        <button id="w-skip" class="ghost" data-i18n="skip">Bỏ qua</button>
+        <span class="grow"></span>
+        <button id="w-back" class="ghost" data-i18n="back">Quay lại</button>
+        <button id="w-next" class="primary" data-i18n="next">Tiếp tục</button>
+      </footer>
     </div>
   </div>
 

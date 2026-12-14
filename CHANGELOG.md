@@ -2,6 +2,14 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/). Mục mới nhất ở trên cùng; workflow phát hành chèn mục khớp với phiên bản vào mô tả Release.
 
+## [0.3.0] - 2026-12-14
+
+### Thêm mới
+- Màn hình chào ở lần mở đầu tiên: kiểm tra yt-dlp / FFmpeg và hỏi tải nếu thiếu, tải tiện ích trình duyệt từ GitHub và mở trang tiện ích của Chrome, Edge, Cốc Cốc, Brave, Opera, Vivaldi, Chromium.
+- Kiểu giao diện OmniGet (trang chủ dán liên kết, menu phẳng, Cài đặt dạng trang); có thể chuyển sang kiểu Prism trong Cài đặt → Giao diện.
+- Phát hiện và cập nhật: tự kiểm tra bản mới trên GitHub khi mở ứng dụng, nút "Cập nhật ngay" (Windows portable/setup, Linux AppImage).
+- Thêm nhiều liên kết cùng lúc (mỗi dòng một liên kết).
+
 ## [0.2.0] - 2026-12-14
 
 ### Thêm mới

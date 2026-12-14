@@ -32,6 +32,9 @@ const ICONS = {
   dots: P('<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>'),
   globe: P('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.4 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.4-3.5-8.5s1-6 3.5-8.5z"/>'),
   gear: P('<circle cx="12" cy="12" r="3"/><path d="M19.4 14.5a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  home: P('<path d="M4 11.5 12 4l8 7.5M6 10v9.5h12V10M10 19.5v-5h4v5"/>'),
+  list: P('<path d="M5 7h14M5 12h14M5 17h9"/>'),
+  sliders: P('<path d="M5 8h9M18 8h1M5 16h2M11 16h8"/><circle cx="16" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>'),
   plus: P('<path d="M12 5v14M5 12h14"/>'),
   play: P('<path d="M7 5.5v13l11-6.5z"/>'),
   pause: P('<path d="M8 5.5v13M16 5.5v13"/>'),
@@ -85,6 +88,7 @@ function onAccentFor(hex) {
 async function applyAppearance(s) {
   const root = document.documentElement;
   root.dataset.theme = s.theme || "dark";
+  root.dataset.layout = s.layout || "omniget";
   const accent = /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : "#f97316";
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--on-accent", onAccentFor(accent));
@@ -106,10 +110,10 @@ async function applyAppearance(s) {
   }
 }
 const appearanceOf = (s) => ({
-  accent: (s.accent || "#f97316").toLowerCase(), theme: s.theme || "dark",
+  accent: (s.accent || "#f97316").toLowerCase(), theme: s.theme || "dark", layout: s.layout || "omniget",
   background: s.background ? String(s.background) : null, bg_blur: s.bg_blur ?? 8, bg_dim: s.bg_dim ?? 55,
 });
-const ACCENTS = ["#f97316", "#7c6cff", "#3b82f6", "#06b6d4", "#22c55e", "#eab308", "#ec4899", "#ef4444"];
+const ACCENTS = ["#f97316", "#ffa30f", "#7c6cff", "#3b82f6", "#06b6d4", "#22c55e", "#eab308", "#ec4899", "#ef4444"];
 
 // ---------- i18n ----------
 function applyLang() {
@@ -176,6 +180,7 @@ function category(info) {
 }
 const CAT_ICON = { video: "video", music: "music", docs: "file", programs: "box", archives: "archive", images: "image", other: "dots" };
 
+const isOmni = () => document.documentElement.dataset.layout === "omniget";
 const isDone = (s) => s === "done";
 function inScope(info) {
   if (scope === "all") return true;
@@ -357,6 +362,10 @@ function refreshSummary() {
   curSpeed = speed;
   $("#total-speed").textContent = fmtBytes(speed) + "/s";
   for (const k of Object.keys(n)) { const e = $("#c-" + k); if (e) e.textContent = n[k]; }
+  $("#c-dl").textContent = n.unfinished;
+  let doneN = 0, doneBytes = 0;
+  for (const info of tasks.values()) if (info.status === "done") { doneN++; doneBytes += info.total || info.downloaded || 0; }
+  $("#home-stats").innerHTML = doneN ? `<b>${doneN}</b> ${t("files")} · <b>${fmtBytes(doneBytes)}</b> ${t("saved_with")}` : "";
   for (const k of Object.keys(chips)) $("#n-" + k).textContent = chips[k];
   $("#view-count").textContent = `${shown} ${t("items")}`;
   $("#st-counts").textContent = `${active} ${t("active_n")} · ${waiting} ${t("queued_n")}`;
@@ -393,14 +402,41 @@ async function reloadAll() {
 
 // ---------- dialogs ----------
 function openDlg(id) { $("#" + id).hidden = false; }
-function closeDlgs() { $$(".overlay").forEach((o) => (o.hidden = true)); }
+// The welcome wizard is only closed by finishing / skipping it, so it is marked as seen.
+function closeDlgs() {
+  $$(".overlay").forEach((o) => {
+    if (o.id === "dlg-welcome" || (o.id === "dlg-settings" && isOmni())) return;
+    o.hidden = true;
+  });
+}
 function openAdd(prefill) {
   if (prefill) $("#url").value = prefill;
   $("#preview").hidden = true;
   openDlg("dlg-add");
   setTimeout(() => $("#url").focus(), 30);
 }
+let curView = "home";
+let prevView = "home";
+function setView(v) {
+  if (!isOmni()) { if (v === "settings" || v === "about") openSettings(v === "about" ? "about" : "general"); return; }
+  if (v !== "settings" && v !== "about") prevView = v;
+  curView = v;
+  const page = v === "settings" || v === "about";
+  $$(".nav[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
+  $("#view-home").hidden = v !== "home";
+  $("#view-downloads").hidden = v !== "downloads";
+  $(".content").classList.toggle("settings-open", page);
+  $("#dlg-settings").hidden = !page;
+  if (page) { loadSettingsForm(); setPane(v === "about" ? "about" : "general"); refreshTools(); }
+  if (v === "home") setTimeout(() => $("#home-url").focus(), 30);
+  rerenderAll();
+}
+function closeSettings() {
+  if (isOmni()) setView(prevView || "home");
+  else closeDlgs();
+}
 function openSettings(pane) {
+  if (isOmni()) { setView(pane === "about" ? "about" : "settings"); if (pane && pane !== "about") setPane(pane); return; }
   loadSettingsForm();
   setPane(pane || "general");
   openDlg("dlg-settings");
@@ -412,22 +448,29 @@ function setPane(name) {
 }
 
 // ---------- add ----------
-async function addFromDialog() {
-  const url = $("#url").value.trim();
-  if (!url) return;
-  if (!/^(https?:\/\/|magnet:\?)/i.test(url)) { toast(t("bad_url")); return; }
+const urlLines = (txt) => (txt || "").split(/\s*[\r\n]+\s*/).map((l) => l.trim()).filter(Boolean);
+async function addUrls(txt, quality, conns) {
+  const lines = urlLines(txt);
+  const ok = lines.filter((l) => /^(https?:\/\/|magnet:\?)/i.test(l));
+  if (!ok.length) { toast(t("bad_url")); return false; }
   try {
-    await invoke("add_task", { req: { url, quality: $("#quality").value, connections: Number($("#conns").value) } });
-    $("#url").value = "";
-    closeDlgs();
-    toast(t("added"), { ttl: 2500 });
+    for (const url of ok) await invoke("add_task", { req: { url, quality: quality || "best", connections: conns || settings.connections } });
+    toast(t("added"), { ttl: 3500, actions: isOmni() && curView !== "downloads" ? [{ label: t("view_downloads"), fn: () => setView("downloads") }] : [] });
+    return true;
   } catch (e) {
     toast(String(e));
+    return false;
+  }
+}
+async function addFromDialog() {
+  if (await addUrls($("#url").value, $("#quality").value, Number($("#conns").value))) {
+    $("#url").value = "";
+    closeDlgs();
   }
 }
 
 async function checkLink() {
-  const url = $("#url").value.trim();
+  const url = urlLines($("#url").value)[0] || "";
   if (!/^https?:\/\//i.test(url)) { toast(t("bad_url")); return; }
   const pv = $("#preview");
   pv.hidden = false;
@@ -476,6 +519,7 @@ function fillConns(sel, current) {
 
 function renderAppearanceForm() {
   $$("#theme-opts button").forEach((b) => b.classList.toggle("active", b.dataset.theme === ap.theme));
+  $$("#layout-opts button").forEach((b) => b.classList.toggle("active", b.dataset.layout === ap.layout));
   const sw = $("#swatches");
   sw.innerHTML = "";
   for (const c of ACCENTS) {
@@ -506,7 +550,7 @@ async function renderBgThumb() {
 }
 function updateRestartNote() {
   const a = applied, b = ap;
-  const changed = a.accent !== b.accent.toLowerCase() || a.theme !== b.theme || a.background !== b.background || a.bg_blur !== b.bg_blur || a.bg_dim !== b.bg_dim;
+  const changed = a.accent !== b.accent.toLowerCase() || a.theme !== b.theme || a.layout !== b.layout || a.background !== b.background || a.bg_blur !== b.bg_blur || a.bg_dim !== b.bg_dim;
   $("#restart-note").hidden = !changed;
 }
 
@@ -517,6 +561,7 @@ function loadSettingsForm() {
   $("#s-concurrent").value = settings.max_concurrent;
   $("#s-proxy").value = settings.proxy || "";
   $("#s-clip").checked = settings.clipboard_watch;
+  $("#s-autoupd").checked = settings.auto_update_check !== false;
   $("#s-clip-auto").checked = settings.clipboard_auto;
   $("#s-bridge").checked = settings.bridge_enabled;
   $("#s-port").value = settings.bridge_port;
@@ -545,7 +590,8 @@ async function saveSettings() {
     clipboard_auto: $("#s-clip-auto").checked,
     bridge_enabled: $("#s-bridge").checked,
     bridge_port: Number($("#s-port").value) || settings.bridge_port,
-    accent: ap.accent.toLowerCase(), theme: ap.theme, background: ap.background,
+    accent: ap.accent.toLowerCase(), theme: ap.theme, layout: ap.layout, background: ap.background,
+    auto_update_check: $("#s-autoupd").checked,
     bg_blur: ap.bg_blur, bg_dim: ap.bg_dim,
   };
   try {
@@ -586,6 +632,164 @@ async function runTool(btn, cmd) {
   }
 }
 
+
+// ---------- updates ----------
+let upd = null;
+let bannerDismissed = false;
+function showUpdate() {
+  const av = !!(upd && upd.available);
+  $("#update-banner").hidden = !(av && !bannerDismissed);
+  $("#upd-text").textContent = av ? t("upd_available").replace("{v}", upd.latest) : "";
+  $("#nav-upd").hidden = !av;
+  $("#btn-upd-apply").hidden = !av;
+  const st = $("#upd-status");
+  if (!upd) st.textContent = t("upd_unknown");
+  else st.textContent = av ? t("upd_available").replace("{v}", upd.latest) + ` (${t("upd_current")} ${upd.current})` : `${t("upd_uptodate")} (v${upd.current})`;
+}
+async function checkUpdate(manual) {
+  const btn = $("#btn-upd-check");
+  if (manual) { btn.disabled = true; $("#upd-status").textContent = t("upd_checking"); }
+  try {
+    upd = await invoke("check_update");
+    if (manual) bannerDismissed = false;
+  } catch (e) {
+    if (manual) toast(String(e), { ttl: 8000 });
+  }
+  btn.disabled = false;
+  showUpdate();
+}
+async function applyUpdate(btn) {
+  const olds = [$("#btn-upd-now").textContent, $("#btn-upd-apply").textContent];
+  for (const b of [$("#btn-upd-now"), $("#btn-upd-apply")]) { b.disabled = true; b.textContent = t("upd_downloading"); }
+  try {
+    const r = await invoke("apply_update");
+    if (r === "restarting") toast(t("upd_restarting"), { ttl: 8000 });
+    else if (r === "page") toast(t("upd_page"), { ttl: 6000 });
+  } catch (e) {
+    toast(String(e), { ttl: 10000 });
+  }
+  [$("#btn-upd-now"), $("#btn-upd-apply")].forEach((b, i) => { b.disabled = false; b.textContent = olds[i]; });
+}
+
+// ---------- first-run welcome ----------
+let wStep = 0;
+let wBusy = false;
+function wShow(n) {
+  wStep = Math.max(0, Math.min(3, n));
+  $$("#dlg-welcome .wstep").forEach((s) => s.classList.toggle("active", Number(s.dataset.step) === wStep));
+  $$("#w-dots i").forEach((d, i) => d.classList.toggle("on", i === wStep));
+  $("#w-back").hidden = wStep === 0;
+  $("#w-skip").hidden = wStep === 3;
+  $("#w-next").textContent = wStep === 0 ? t("start") : wStep === 3 ? t("finish") : t("next");
+  if (wStep === 1) wCheckTools();
+  if (wStep === 2) wCheckExt();
+}
+async function wFinish() {
+  closeDlgs();
+  $("#dlg-welcome").hidden = true;
+  if (!settings.welcomed) {
+    try {
+      await invoke("save_settings", { settings: { ...settings, welcomed: true } });
+      settings = await invoke("get_settings");
+    } catch (_) {}
+  }
+}
+function openWelcome() {
+  $("#w-language").value = lang;
+  wShow(0);
+  openDlg("dlg-welcome");
+}
+let wTools = { ytdlp: false, ffmpeg: false };
+async function wCheckTools() {
+  try {
+    const s = await invoke("tools_status");
+    wTools = { ytdlp: !!s.ytdlp, ffmpeg: !!s.ffmpeg };
+    $("#w-ytdlp").textContent = s.ytdlp ? `${t("tool_ok")} (${s.ytdlp})` : t("tool_missing");
+    $("#w-ffmpeg").textContent = s.ffmpeg ? t("tool_ok") : t("tool_missing");
+    $("#w-btn-ytdlp").hidden = !!s.ytdlp;
+    $("#w-btn-ffmpeg").hidden = !!s.ffmpeg;
+    const missing = [!s.ytdlp && "yt-dlp", !s.ffmpeg && "FFmpeg"].filter(Boolean);
+    $("#w-tools-ask").hidden = missing.length === 0;
+    $("#w-tools-ask-text").textContent = t("tools_missing_n") + missing.join(", ");
+    $("#w-ffmpeg-os").hidden = !(missing.includes("FFmpeg") && !/windows/i.test(navigator.userAgent));
+  } catch (_) {}
+}
+async function wInstall(btn, cmd) {
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = t("working");
+  try { toast((await invoke(cmd)) || "OK", { ttl: 5000 }); }
+  catch (e) { toast(String(e), { ttl: 9000 }); }
+  btn.disabled = false;
+  btn.textContent = old;
+  await wCheckTools();
+  refreshTools();
+}
+let extPath = null;
+async function wCheckExt() {
+  extPath = await invoke("extension_path").catch(() => null);
+  $("#w-ext-state").textContent = extPath ? t("w2_have") : t("w2_none");
+  await wShowExtHelp();
+}
+async function wShowExtHelp() {
+  $("#w-ext-help").hidden = !extPath;
+  if (!extPath) return;
+  $("#w-ext-path").textContent = extPath;
+  const box = $("#w-browsers");
+  box.innerHTML = "";
+  let list = [];
+  try { list = await invoke("detect_browsers"); } catch (_) {}
+  if (!list.length) { const p = document.createElement("p"); p.className = "muted"; p.textContent = t("no_browser"); box.appendChild(p); return; }
+  for (const b of list) {
+    const btn = document.createElement("button");
+    btn.className = "ghost";
+    btn.innerHTML = `<i data-ic="window"></i><span></span>`;
+    $("span", btn).textContent = `${t("open_ext_page")} · ${b.name}`;
+    paintIcons(btn);
+    btn.addEventListener("click", () => invoke("open_browser_extensions", { id: b.id }).catch((e) => toast(String(e))));
+    box.appendChild(btn);
+  }
+}
+async function wGetExt(btn) {
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = t("working");
+  try { extPath = await invoke("install_extension"); }
+  catch (e) { toast(String(e), { ttl: 9000 }); }
+  btn.disabled = false;
+  btn.textContent = old;
+  $("#w-ext-state").textContent = extPath ? t("w2_have") : t("w2_none");
+  await wShowExtHelp();
+}
+function wireWelcome() {
+  $("#w-next").addEventListener("click", () => (wStep === 3 ? wFinish() : wShow(wStep + 1)));
+  $("#w-back").addEventListener("click", () => wShow(wStep - 1));
+  $("#w-skip").addEventListener("click", wFinish);
+  $("#w-language").addEventListener("change", async (e) => {
+    lang = e.target.value;
+    applyLang();
+    wShow(wStep);
+    try {
+      await invoke("save_settings", { settings: { ...settings, language: lang } });
+      settings = await invoke("get_settings");
+    } catch (_) {}
+  });
+  $("#w-btn-ytdlp").addEventListener("click", (e) => wInstall(e.currentTarget, "install_ytdlp"));
+  $("#w-btn-ffmpeg").addEventListener("click", (e) => wInstall(e.currentTarget, "install_ffmpeg"));
+  $("#w-btn-all").addEventListener("click", async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    if (!wTools.ytdlp) await wInstall($("#w-btn-ytdlp"), "install_ytdlp");
+    if (!wTools.ffmpeg) await wInstall($("#w-btn-ffmpeg"), "install_ffmpeg");
+    b.disabled = false;
+  });
+  $("#w-btn-ext").addEventListener("click", (e) => wGetExt(e.currentTarget));
+  $("#w-btn-copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(extPath || ""); toast(t("copied"), { ttl: 1800 }); } catch (_) {}
+  });
+  $("#w-btn-folder").addEventListener("click", () => invoke("open_extension_folder").catch((e) => toast(String(e))));
+  $("#btn-show-welcome").addEventListener("click", () => { closeDlgs(); openWelcome(); });
+}
+
 // ---------- events from the core ----------
 function handleEvent(ev) {
   switch (ev.type) {
@@ -622,11 +826,12 @@ async function init() {
   refreshStatus();
   applyLang();
 
-  $$(".nav").forEach((b) => b.addEventListener("click", () => {
+  $$(".nav[data-scope]").forEach((b) => b.addEventListener("click", () => {
     scope = b.dataset.scope;
-    $$(".nav").forEach((x) => x.classList.toggle("active", x === b));
+    $$(".nav[data-scope]").forEach((x) => x.classList.toggle("active", x === b));
     rerenderAll();
   }));
+  $$(".nav[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
   $$(".chip").forEach((b) => b.addEventListener("click", () => {
     filter = b.dataset.filter;
     $$(".chip").forEach((x) => x.classList.toggle("active", x === b));
@@ -638,7 +843,7 @@ async function init() {
   $("#btn-empty-add").addEventListener("click", () => openAdd());
   $("#btn-add").addEventListener("click", addFromDialog);
   $("#btn-check").addEventListener("click", checkLink);
-  $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") addFromDialog(); });
+  $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); addFromDialog(); } });
   $("#btn-pause-all").addEventListener("click", () => invoke("pause_all"));
   $("#btn-resume-all").addEventListener("click", () => invoke("resume_all"));
   $("#btn-clear").addEventListener("click", () => invoke("clear_finished"));
@@ -647,11 +852,22 @@ async function init() {
   $("#btn-remove-sel").addEventListener("click", () => selIds().forEach((id) => invoke("remove_task", { id, deleteFiles: false })));
 
   $("#btn-settings").addEventListener("click", () => openSettings());
-  $$("[data-close]").forEach((b) => b.addEventListener("click", closeDlgs));
+  $$("[data-close]").forEach((b) => b.addEventListener("click", () => (b.closest("#dlg-settings") ? closeSettings() : closeDlgs())));
   $$(".overlay").forEach((o) => o.addEventListener("mousedown", (e) => { if (e.target === o) closeDlgs(); }));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDlgs(); });
   $$(".snav").forEach((b) => b.addEventListener("click", () => setPane(b.dataset.pane)));
   $("#btn-save").addEventListener("click", saveSettings);
+  $("#btn-upd-check").addEventListener("click", () => checkUpdate(true));
+  $("#btn-upd-now").addEventListener("click", (e) => applyUpdate(e.currentTarget));
+  $("#btn-upd-apply").addEventListener("click", (e) => applyUpdate(e.currentTarget));
+  $("#btn-upd-x").addEventListener("click", () => { bannerDismissed = true; showUpdate(); });
+  $("#home-url").addEventListener("keydown", async (e) => {
+    if (e.key !== "Enter") return;
+    if (await addUrls(e.target.value)) e.target.value = "";
+  });
+  $("#h-many").addEventListener("click", () => openAdd($("#home-url").value.trim() || undefined));
+  $("#h-adv").addEventListener("click", () => openAdd($("#home-url").value.trim() || undefined));
+  $$("#layout-opts button").forEach((b) => b.addEventListener("click", () => { ap.layout = b.dataset.layout; renderAppearanceForm(); updateRestartNote(); }));
   $("#btn-pick").addEventListener("click", async () => {
     const p = await invoke("pick_folder");
     if (p) $("#s-dir").value = p;
@@ -678,7 +894,10 @@ async function init() {
   document.addEventListener("paste", (e) => {
     if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || ""))) return;
     const txt = (e.clipboardData && e.clipboardData.getData("text")) || "";
-    if (looksLikeUrl(txt)) { e.preventDefault(); openAdd(txt.trim()); }
+    if (looksLikeUrl(txt)) {
+      e.preventDefault();
+      if (isOmni() && curView === "home") addUrls(txt); else openAdd(txt.trim());
+    }
   });
   document.addEventListener("dragover", (e) => e.preventDefault());
   document.addEventListener("drop", (e) => {
@@ -688,11 +907,16 @@ async function init() {
     if (first) openAdd(first.trim());
   });
 
+  wireWelcome();
+  if (isOmni()) { $(".content").appendChild($("#dlg-settings")); setView("home"); }
+  showUpdate();
+  if (settings.auto_update_check !== false) setTimeout(() => checkUpdate(false), 2500);
   await listen("rg-event", (e) => handleEvent(e.payload));
   await listen("rg-resync", () => reloadAll());
   await reloadAll();
   refreshSummary();
   drawSpark();
+  if (!settings.welcomed) openWelcome();
 }
 
 init().catch((e) => {

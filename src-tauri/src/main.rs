@@ -132,8 +132,116 @@ async fn background_data(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn check_update(m: M<'_>) -> Result<rustget_core::update::UpdateInfo, String> {
+    rustget_core::update::check(&m.settings()).await.map_err(|e| e.to_string())
+}
+
+fn spawn_detached(mut c: std::process::Command) -> std::io::Result<()> {
+    use std::process::Stdio;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0008); // CREATE_NO_WINDOW | DETACHED_PROCESS
+    }
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ())
+}
+
+/// Download the newest build and swap it in. Returns what happened:
+/// `"restarting"` (the app is about to exit and relaunch / run the installer),
+/// `"page"` (opened the release page) or `"current"` (nothing to do).
+#[tauri::command]
+async fn apply_update(app: AppHandle, m: M<'_>) -> Result<String, String> {
+    use rustget_core::update;
+    let s = m.settings();
+    let info = update::check(&s).await.map_err(|e| e.to_string())?;
+    if !info.available {
+        return Ok("current".into());
+    }
+    let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+    let portable = rustget_core::portable::current().is_some();
+    if info.asset_url.is_none() {
+        app.opener().open_url(&info.page_url, None::<&str>).map_err(|e| e.to_string())?;
+        return Ok("page".into());
+    }
+    let got = update::download(&s, m.data_dir(), &info).await.map_err(|e| e.to_string())?;
+
+    if cfg!(windows) && portable {
+        // Put the new exe next to the old one, then let a tiny script swap them
+        // once this process has exited (the data folder is shared, so nothing is lost).
+        let old = std::env::current_exe().map_err(|e| e.to_string())?;
+        let new = old.with_file_name(got.file_name().ok_or("tên tập tin không hợp lệ")?);
+        std::fs::copy(&got, &new).map_err(|e| e.to_string())?;
+        let bat = std::env::temp_dir().join("rustget-update.bat");
+        let script = format!(
+            "@echo off\r\nping 127.0.0.1 -n 4 >nul\r\ndel /f /q \"{}\"\r\nstart \"\" \"{}\"\r\ndel \"%~f0\"\r\n",
+            old.display(),
+            new.display()
+        );
+        std::fs::write(&bat, script).map_err(|e| e.to_string())?;
+        let mut c = std::process::Command::new("cmd");
+        c.arg("/C").arg(&bat);
+        spawn_detached(c).map_err(|e| e.to_string())?;
+    } else if cfg!(windows) {
+        spawn_detached(std::process::Command::new(&got)).map_err(|e| e.to_string())?;
+    } else if let Some(img) = appimage {
+        let tmp = img.with_extension("AppImage.new");
+        std::fs::copy(&got, &tmp).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&tmp, &img).map_err(|e| e.to_string())?;
+        let mut c = std::process::Command::new("sh");
+        c.args(["-c", "sleep 1; exec \"$0\"", &img.to_string_lossy()]);
+        spawn_detached(c).map_err(|e| e.to_string())?;
+    } else {
+        app.opener().open_url(&info.page_url, None::<&str>).map_err(|e| e.to_string())?;
+        return Ok("page".into());
+    }
+    let h = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        h.exit(0);
+    });
+    Ok("restarting".into())
+}
+
+#[tauri::command]
 fn restart_app(app: AppHandle) {
     app.restart();
+}
+
+#[tauri::command]
+fn detect_browsers() -> Vec<rustget_core::extension::BrowserInfo> {
+    rustget_core::extension::detect_browsers()
+}
+
+/// Fetch the extension from GitHub; returns the folder it was unpacked into.
+#[tauri::command]
+async fn install_extension(m: M<'_>) -> Result<String, String> {
+    let s = m.settings();
+    rustget_core::extension::install_extension(&s, m.data_dir())
+        .await
+        .map(|p| p.to_string_lossy().to_string())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn extension_path(m: M) -> Option<String> {
+    let d = rustget_core::extension::extension_dir(m.data_dir());
+    rustget_core::extension::extension_ready(m.data_dir()).then(|| d.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn open_browser_extensions(id: String) -> Result<(), String> {
+    rustget_core::extension::open_extensions_page(&id)
+}
+
+#[tauri::command]
+fn open_extension_folder(app: AppHandle, m: M) -> Result<(), String> {
+    let d = rustget_core::extension::extension_dir(m.data_dir());
+    app.opener().open_path(d.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
 fn task_path(m: &Manager, id: TaskId) -> Option<(TaskInfo, std::path::PathBuf)> {
@@ -201,6 +309,13 @@ fn main() {
             pick_image,
             background_data,
             restart_app,
+            check_update,
+            apply_update,
+            detect_browsers,
+            install_extension,
+            extension_path,
+            open_browser_extensions,
+            open_extension_folder,
             open_task,
             reveal_task,
             open_url,

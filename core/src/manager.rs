@@ -158,6 +158,9 @@ impl Manager {
         if !matches!(s.theme.as_str(), "dark" | "black" | "light") {
             s.theme = "dark".into();
         }
+        if !matches!(s.layout.as_str(), "omniget" | "prism") {
+            s.layout = "omniget".into();
+        }
         s.bg_blur = s.bg_blur.min(40);
         s.bg_dim = s.bg_dim.min(90);
         if s.bridge_port < 1024 {

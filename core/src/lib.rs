@@ -2,10 +2,12 @@
 
 pub mod bridge;
 pub mod clipboard;
+pub mod extension;
 pub mod http_dl;
 pub mod manager;
 pub mod portable;
 pub mod types;
+pub mod update;
 pub mod util;
 pub mod ytdlp;
 

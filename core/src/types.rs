@@ -99,6 +99,12 @@ pub struct Settings {
     /// Wallpaper blur in px (0..=40) and darkening in percent (0..=90).
     pub bg_blur: u32,
     pub bg_dim: u32,
+    /// The first-run welcome screen was completed / skipped.
+    pub welcomed: bool,
+    /// `omniget` | `prism` layout (applied at start-up).
+    pub layout: String,
+    /// Look for a newer release when the app starts.
+    pub auto_update_check: bool,
 }
 
 impl Default for Settings {
@@ -123,6 +129,9 @@ impl Default for Settings {
             background: None,
             bg_blur: 8,
             bg_dim: 55,
+            welcomed: false,
+            layout: "omniget".into(),
+            auto_update_check: true,
         }
     }
 }
