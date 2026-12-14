@@ -152,6 +152,14 @@ impl Manager {
     pub fn set_settings(&self, mut s: Settings) -> anyhow::Result<()> {
         s.connections = s.connections.clamp(1, 64);
         s.max_concurrent = s.max_concurrent.clamp(1, 16);
+        if !(s.accent.len() == 7 && s.accent.starts_with('#') && s.accent[1..].chars().all(|c| c.is_ascii_hexdigit())) {
+            s.accent = Settings::default().accent;
+        }
+        if !matches!(s.theme.as_str(), "dark" | "black" | "light") {
+            s.theme = "dark".into();
+        }
+        s.bg_blur = s.bg_blur.min(40);
+        s.bg_dim = s.bg_dim.min(90);
         if s.bridge_port < 1024 {
             s.bridge_port = Settings::default().bridge_port;
         }

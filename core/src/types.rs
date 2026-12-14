@@ -90,6 +90,15 @@ pub struct Settings {
     pub user_agent: String,
     pub ytdlp_path: Option<PathBuf>,
     pub ffmpeg_path: Option<PathBuf>,
+    /// Appearance (applied when the app starts): accent colour `#rrggbb`.
+    pub accent: String,
+    /// `dark` | `black` | `light`.
+    pub theme: String,
+    /// Optional wallpaper image shown behind the UI.
+    pub background: Option<PathBuf>,
+    /// Wallpaper blur in px (0..=40) and darkening in percent (0..=90).
+    pub bg_blur: u32,
+    pub bg_dim: u32,
 }
 
 impl Default for Settings {
@@ -109,6 +118,11 @@ impl Default for Settings {
             user_agent: DEFAULT_UA.into(),
             ytdlp_path: None,
             ffmpeg_path: None,
+            accent: "#f97316".into(),
+            theme: "dark".into(),
+            background: None,
+            bg_blur: 8,
+            bg_dim: 55,
         }
     }
 }

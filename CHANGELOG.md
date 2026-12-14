@@ -2,6 +2,13 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/). Mục mới nhất ở trên cùng; workflow phát hành chèn mục khớp với phiên bản vào mô tả Release.
 
+## [0.2.0] - 2026-12-14
+
+### Thêm mới
+- Giao diện mới: thanh bên có danh mục, danh sách dạng bảng, hộp thoại Thêm liên kết và Cài đặt.
+- Tùy chọn giao diện: chế độ Tối / Đen sâu / Sáng, màu chủ đạo, hình nền (độ mờ, độ tối). Áp dụng sau khi khởi động lại.
+- Dán hoặc kéo thả liên kết vào cửa sổ để thêm tải xuống.
+
 ## [0.1.1] - 2026-12-13
 
 ### Sửa lỗi

@@ -93,6 +93,49 @@ async fn pick_folder(app: AppHandle) -> Option<String> {
         .map(|p| p.to_string_lossy().to_string())
 }
 
+#[tauri::command]
+async fn pick_image(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif", "bmp"])
+        .pick_file(move |p| {
+            let _ = tx.send(p);
+        });
+    rx.await
+        .ok()
+        .flatten()
+        .and_then(|p| p.into_path().ok())
+        .map(|p| p.to_string_lossy().to_string())
+}
+
+/// Read the wallpaper and hand it to the UI as a data: URL.
+#[tauri::command]
+async fn background_data(path: String) -> Result<String, String> {
+    use base64::Engine as _;
+    let p = std::path::PathBuf::from(&path);
+    let mime = match p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("bmp") => "image/bmp",
+        _ => return Err("unsupported image type".into()),
+    };
+    let meta = tokio::fs::metadata(&p).await.map_err(|e| e.to_string())?;
+    if meta.len() > 30 * 1024 * 1024 {
+        return Err("image is larger than 30 MB".into());
+    }
+    let bytes = tokio::fs::read(&p).await.map_err(|e| e.to_string())?;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+#[tauri::command]
+fn restart_app(app: AppHandle) {
+    app.restart();
+}
+
 fn task_path(m: &Manager, id: TaskId) -> Option<(TaskInfo, std::path::PathBuf)> {
     let t = m.list().into_iter().find(|t| t.id == id)?;
     let p = match (&t.file, t.status) {
@@ -155,6 +198,9 @@ fn main() {
             install_ytdlp,
             install_ffmpeg,
             pick_folder,
+            pick_image,
+            background_data,
+            restart_app,
             open_task,
             reveal_task,
             open_url,

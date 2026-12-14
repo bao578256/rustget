@@ -7,10 +7,52 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 let lang = "vi";
 let settings = null;
+let applied = null; // appearance that was applied when the app started
+let ap = null; // appearance being edited in the settings dialog
+let scope = "all";
 let filter = "all";
+let query = "";
 const tasks = new Map(); // id -> TaskInfo
-const cards = new Map(); // id -> element
+const rows = new Map(); // id -> element
+const selected = new Set();
 const t = (k) => (I18N[lang] && I18N[lang][k]) || I18N.vi[k] || k;
+
+// ---------- icons (24x24 stroke icons) ----------
+const P = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICONS = {
+  grid: P('<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>'),
+  clock: P('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  check: P('<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.7-5"/>'),
+  video: P('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m10.5 9.5 4 2.5-4 2.5z"/>'),
+  music: P('<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>'),
+  file: P('<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h6"/>'),
+  box: P('<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>'),
+  archive: P('<rect x="3.5" y="4" width="17" height="4.5" rx="1.2"/><path d="M5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5M10 12.5h4"/>'),
+  image: P('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3L15.5 13 20 17.5"/>'),
+  dots: P('<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>'),
+  globe: P('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.4 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.4-3.5-8.5s1-6 3.5-8.5z"/>'),
+  gear: P('<circle cx="12" cy="12" r="3"/><path d="M19.4 14.5a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  plus: P('<path d="M12 5v14M5 12h14"/>'),
+  play: P('<path d="M7 5.5v13l11-6.5z"/>'),
+  pause: P('<path d="M8 5.5v13M16 5.5v13"/>'),
+  "play-all": P('<path d="M5 5.5v13l8-6.5zM13.5 5.5v13l7-6.5z"/>'),
+  "pause-all": P('<path d="M6 5.5v13M11 5.5v13M16 7.5v9"/>'),
+  trash: P('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/>'),
+  broom: P('<path d="m14 4 6 6M13 5 4.5 13.5l4 4L17 9M7 15l2 2"/>'),
+  search: P('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>'),
+  download: P('<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/>'),
+  folder: P('<path d="M3.5 7.5a2 2 0 0 1 2-2H10l2 2.5h6.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+  retry: P('<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4.5v4h4"/>'),
+  x: P('<path d="m6 6 12 12M18 6 6 18"/>'),
+  palette: P('<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-1 1.5-2.2-.6-1.4.3-2.8 1.8-2.8h1.7a3.5 3.5 0 0 0 3.5-3.5C20.5 6.7 16.7 3.5 12 3.5z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.8" r="1"/>'),
+  window: P('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 9.5h17"/>'),
+  wrench: P('<path d="M14.5 6.5a4 4 0 0 0 4.9 4.9L9.2 21.6a2.2 2.2 0 0 1-3.1-3.1L16.3 8.3a4 4 0 0 1-1.8-1.8z"/>'),
+  info: P('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>'),
+};
+function icon(name) { return ICONS[name] || ""; }
+function paintIcons(root = document) {
+  $$("i[data-ic]", root).forEach((e) => { if (!e.firstChild) e.innerHTML = icon(e.dataset.ic); });
+}
 
 // ---------- formatting ----------
 function fmtBytes(n) {
@@ -26,13 +68,48 @@ function fmtEta(s) {
   const p = (v) => String(v).padStart(2, "0");
   return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`;
 }
-function fmtDur(s) {
-  if (!s) return "";
-  return fmtEta(Math.round(s));
-}
+function fmtDur(s) { return s ? fmtEta(Math.round(s)) : ""; }
 function hostOf(u) {
   try { return new URL(u).host; } catch { return u.startsWith("magnet:") ? "magnet" : u; }
 }
+
+// ---------- appearance (applied once, at start-up) ----------
+function onAccentFor(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#111111" : "#ffffff";
+}
+async function applyAppearance(s) {
+  const root = document.documentElement;
+  root.dataset.theme = s.theme || "dark";
+  const accent = /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : "#f97316";
+  root.style.setProperty("--accent", accent);
+  root.style.setProperty("--on-accent", onAccentFor(accent));
+  root.style.setProperty("--dim", String((s.bg_dim ?? 55) / 100));
+  const bg = $("#bg");
+  if (s.background) {
+    try {
+      const url = await invoke("background_data", { path: String(s.background) });
+      bg.style.backgroundImage = `url("${url}")`;
+      bg.style.filter = `blur(${s.bg_blur ?? 8}px)`;
+      root.classList.add("has-bg");
+    } catch (e) {
+      root.classList.remove("has-bg");
+      toast(t("bg_error") + ": " + e);
+    }
+  } else {
+    root.classList.remove("has-bg");
+    bg.style.backgroundImage = "";
+  }
+}
+const appearanceOf = (s) => ({
+  accent: (s.accent || "#f97316").toLowerCase(), theme: s.theme || "dark",
+  background: s.background ? String(s.background) : null, bg_blur: s.bg_blur ?? 8, bg_dim: s.bg_dim ?? 55,
+});
+const ACCENTS = ["#f97316", "#7c6cff", "#3b82f6", "#06b6d4", "#22c55e", "#eab308", "#ec4899", "#ef4444"];
 
 // ---------- i18n ----------
 function applyLang() {
@@ -40,7 +117,8 @@ function applyLang() {
   $$("[data-i18n]").forEach((e) => (e.textContent = t(e.dataset.i18n)));
   $$("[data-i18n-ph]").forEach((e) => (e.placeholder = t(e.dataset.i18nPh)));
   $$("[data-i18n-title]").forEach((e) => (e.title = t(e.dataset.i18nTitle)));
-  for (const [id, info] of tasks) renderCard(info, true);
+  for (const info of tasks.values()) renderRow(info, true);
+  refreshSummary();
   refreshTools();
 }
 
@@ -74,15 +152,62 @@ function toast(msg, { url, actions = [], ttl = 6000 } = {}) {
   return el;
 }
 
-// ---------- task cards ----------
-function isActive(s) { return s === "running" || s === "queued" || s === "paused"; }
-
-function matchesFilter(info) {
-  if (filter === "all") return true;
-  if (filter === "active") return isActive(info.status);
-  return info.status === filter;
+// ---------- categories & filters ----------
+const EXT = {
+  video: "mp4 mkv webm avi mov flv wmv m4v ts mpg mpeg 3gp",
+  music: "mp3 m4a flac wav ogg aac opus wma",
+  docs: "pdf doc docx xls xlsx ppt pptx txt epub csv odt rtf md",
+  programs: "exe msi dmg deb rpm appimage apk iso bat sh",
+  archives: "zip rar 7z tar gz xz bz2 zst tgz",
+  images: "jpg jpeg png gif webp svg bmp ico tiff",
+};
+const EXT_MAP = new Map();
+for (const [cat, list] of Object.entries(EXT)) for (const e of list.split(" ")) EXT_MAP.set(e, cat);
+function extOf(s) {
+  const m = /\.([a-z0-9]{1,8})(?:$|[?#])/i.exec(s || "");
+  return m ? m[1].toLowerCase() : "";
 }
+function category(info) {
+  const e = extOf(info.file) || extOf(info.title) || extOf(info.url);
+  const c = EXT_MAP.get(e);
+  if (c) return c;
+  if (info.kind === "media") return "video";
+  return "other";
+}
+const CAT_ICON = { video: "video", music: "music", docs: "file", programs: "box", archives: "archive", images: "image", other: "dots" };
 
+const isDone = (s) => s === "done";
+function inScope(info) {
+  if (scope === "all") return true;
+  if (scope === "unfinished") return !isDone(info.status);
+  if (scope === "finished") return isDone(info.status);
+  return category(info) === scope.slice(4);
+}
+function inFilter(info) {
+  switch (filter) {
+    case "active": return info.status === "running";
+    case "waiting": return info.status === "queued" || info.status === "paused";
+    case "done": return info.status === "done";
+    case "error": return info.status === "error";
+    default: return true;
+  }
+}
+function inSearch(info) {
+  if (!query) return true;
+  return (info.title + " " + info.url).toLowerCase().includes(query);
+}
+const visible = (info) => inScope(info) && inFilter(info) && inSearch(info);
+
+// ---------- rows ----------
+function mkIcon(name, title, fn, cls) {
+  const b = document.createElement("button");
+  b.className = "icon-btn" + (cls ? " " + cls : "");
+  b.title = title;
+  b.innerHTML = `<i data-ic="${name}"></i>`;
+  paintIcons(b);
+  b.addEventListener("click", (e) => { e.stopPropagation(); fn(b); });
+  return b;
+}
 function mkBtn(label, fn, cls) {
   const b = document.createElement("button");
   b.textContent = label;
@@ -91,80 +216,83 @@ function mkBtn(label, fn, cls) {
   return b;
 }
 
-function renderCard(info, force) {
-  let el = cards.get(info.id);
+function renderRow(info, force) {
+  let el = rows.get(info.id);
   if (!el) {
     el = document.createElement("div");
-    el.className = "task";
+    el.className = "trow";
+    el.dataset.id = info.id;
     el.innerHTML = `
-      <div class="kind"></div>
-      <div class="t-main">
-        <div class="t-title"></div>
-        <div class="t-sub"></div>
-        <div class="bar"><i></i></div>
-        <div class="t-stats"></div>
-        <div class="t-err" hidden></div>
-      </div>
-      <div class="t-actions"></div>`;
-    cards.set(info.id, el);
-    // newest first
-    $("#list").prepend(el);
+      <div class="c-name"><div class="ficon"></div><div class="tt"><div class="t-title"></div><div class="t-sub"></div></div></div>
+      <div class="c-size"></div>
+      <div class="c-status"></div>
+      <div class="c-prog"><div class="bar"><i></i></div><span class="pct"></span></div>
+      <div class="c-speed"></div>
+      <div class="c-left"></div>
+      <div class="c-act"></div>
+      <div class="err-line" hidden></div>`;
+    el.addEventListener("click", (e) => selectRow(info.id, e.ctrlKey || e.metaKey || e.shiftKey));
+    el.addEventListener("dblclick", () => {
+      const cur = tasks.get(info.id);
+      if (cur && cur.status === "done") invoke("open_task", { id: info.id }).catch((e) => toast(String(e)));
+    });
+    rows.set(info.id, el);
+    $("#list").prepend(el); // newest first
     force = true;
   }
-  el.dataset.kind = info.kind;
   el.dataset.status = info.status;
-  el.hidden = !matchesFilter(info);
-  $(".kind", el).textContent = t("kind_" + info.kind);
+  el.hidden = !visible(info);
+  el.classList.toggle("sel", selected.has(info.id));
+
+  const cat = category(info);
+  const ic = $(".ficon", el);
+  if (ic.dataset.cat !== cat) { ic.dataset.cat = cat; ic.innerHTML = `<i data-ic="${CAT_ICON[cat]}"></i>`; paintIcons(ic); }
   const title = $(".t-title", el);
   title.textContent = info.title;
   title.title = info.title;
-  $(".t-sub", el).textContent = hostOf(info.url);
+  $(".t-sub", el).textContent = hostOf(info.url) + (info.kind === "torrent" ? " · torrent" : "");
 
   const pct = info.total > 0 ? Math.min(100, (info.downloaded / info.total) * 100) : 0;
   const bar = $(".bar", el);
-  const indet = info.status === "running" && info.total === 0;
-  bar.classList.toggle("indet", indet);
+  bar.classList.toggle("indet", info.status === "running" && info.total === 0);
   $("i", bar).style.width = (info.status === "done" ? 100 : pct) + "%";
+  $(".pct", el).textContent = info.status === "done" ? "100%" : info.total > 0 ? pct.toFixed(0) + "%" : "";
 
-  const parts = [`<span class="st">${t("st_" + info.status)}</span>`];
-  if (info.total > 0) parts.push(`${fmtBytes(info.downloaded)} / ${fmtBytes(info.total)} (${pct.toFixed(1)}%)`);
-  else if (info.downloaded > 0) parts.push(fmtBytes(info.downloaded));
-  if (info.status === "running") {
-    if (info.speed > 0) parts.push(fmtBytes(info.speed) + "/s");
-    if (info.eta != null) parts.push(`${t("left")} ${fmtEta(info.eta)}`);
-    if (info.kind === "http") parts.push(`${info.connections} ${t("threads")}`);
-  }
-  $(".t-stats", el).innerHTML = parts.join('<span>·</span>');
-  const err = $(".t-err", el);
-  err.hidden = !(info.status === "error" && info.error);
+  $(".c-size", el).textContent = info.total > 0 ? fmtBytes(info.total) : info.downloaded > 0 ? fmtBytes(info.downloaded) : "—";
+  $(".c-status", el).textContent = t("st_" + info.status);
+  const running = info.status === "running";
+  $(".c-speed", el).textContent = running && info.speed > 0 ? fmtBytes(info.speed) + "/s" : "";
+  $(".c-left", el).textContent = running && info.eta != null ? fmtEta(info.eta) : "";
+
+  const err = $(".err-line", el);
+  const hasErr = info.status === "error" && !!info.error;
+  err.hidden = !hasErr;
   err.textContent = info.error || "";
+  el.classList.toggle("has-err", hasErr);
 
-  // actions: rebuild only when the status changed
-  const acts = $(".t-actions", el);
+  const acts = $(".c-act", el);
   if (force || acts.dataset.status !== info.status) {
     acts.dataset.status = info.status;
     acts.innerHTML = "";
     const id = info.id;
     if (info.status === "running" || info.status === "queued") {
-      acts.appendChild(mkBtn("⏸ " + t("pause"), () => invoke("pause_task", { id })));
+      acts.appendChild(mkIcon("pause", t("pause"), () => invoke("pause_task", { id })));
     } else if (info.status === "paused") {
-      acts.appendChild(mkBtn("▶ " + t("resume"), () => invoke("resume_task", { id }), "primary"));
+      acts.appendChild(mkIcon("play", t("resume"), () => invoke("resume_task", { id })));
     } else if (info.status === "error") {
-      acts.appendChild(mkBtn("↻ " + t("retry"), () => invoke("resume_task", { id }), "primary"));
+      acts.appendChild(mkIcon("retry", t("retry"), () => invoke("resume_task", { id })));
     } else if (info.status === "done") {
-      acts.appendChild(mkBtn(t("open"), () => invoke("open_task", { id }).catch((e) => toast(String(e)))));
+      acts.appendChild(mkIcon("file", t("open"), () => invoke("open_task", { id }).catch((e) => toast(String(e)))));
     }
-    acts.appendChild(mkBtn("📁", () => invoke("reveal_task", { id }).catch((e) => toast(String(e)))));
-    const rm = mkBtn("🗑", (b) => toggleMenu(acts, id));
-    rm.title = t("remove");
-    acts.appendChild(rm);
+    acts.appendChild(mkIcon("folder", t("folder"), () => invoke("reveal_task", { id }).catch((e) => toast(String(e)))));
+    acts.appendChild(mkIcon("trash", t("remove"), () => toggleMenu(acts, id)));
   }
 }
 
 function toggleMenu(acts, id) {
   const old = $(".menu", acts);
-  if (old) { old.remove(); return; }
   $$(".menu").forEach((m) => m.remove());
+  if (old) return;
   const m = document.createElement("div");
   m.className = "menu";
   m.appendChild(mkBtn(t("rm_list"), () => invoke("remove_task", { id, deleteFiles: false })));
@@ -173,52 +301,126 @@ function toggleMenu(acts, id) {
 }
 document.addEventListener("click", () => $$(".menu").forEach((m) => m.remove()));
 
+function selectRow(id, additive) {
+  if (additive) { selected.has(id) ? selected.delete(id) : selected.add(id); }
+  else if (selected.size === 1 && selected.has(id)) selected.clear();
+  else { selected.clear(); selected.add(id); }
+  for (const [rid, el] of rows) el.classList.toggle("sel", selected.has(rid));
+  refreshSummary();
+}
+
+// ---------- summary ----------
+const speedHist = new Array(60).fill(0);
+function drawSpark() {
+  const c = $("#spark");
+  if (!c) return;
+  const ctx = c.getContext("2d");
+  const w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+  const max = Math.max(1, ...speedHist);
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#f97316";
+  ctx.beginPath();
+  speedHist.forEach((v, i) => {
+    const x = (i / (speedHist.length - 1)) * w;
+    const y = h - 3 - (v / max) * (h - 8);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+  ctx.globalAlpha = 0.14; ctx.fillStyle = accent; ctx.fill(); ctx.globalAlpha = 1;
+}
+let curSpeed = 0;
+setInterval(() => { speedHist.push(curSpeed); speedHist.shift(); drawSpark(); }, 1000);
+
 function refreshSummary() {
-  let speed = 0, active = 0;
+  let speed = 0, active = 0, waiting = 0;
+  const n = { all: 0, unfinished: 0, finished: 0, video: 0, music: 0, docs: 0, programs: 0, archives: 0, images: 0, other: 0 };
+  const chips = { all: 0, active: 0, waiting: 0, done: 0, error: 0 };
+  let shown = 0;
   for (const info of tasks.values()) {
-    if (info.status === "running") speed += info.speed;
-    if (info.status === "running" || info.status === "queued") active++;
+    if (info.status === "running") { speed += info.speed; active++; }
+    if (info.status === "queued") waiting++;
+    n.all++;
+    isDone(info.status) ? n.finished++ : n.unfinished++;
+    n[category(info)]++;
+    if (inScope(info) && inSearch(info)) {
+      chips.all++;
+      if (info.status === "running") chips.active++;
+      else if (info.status === "queued" || info.status === "paused") chips.waiting++;
+      else if (info.status === "done") chips.done++;
+      else if (info.status === "error") chips.error++;
+    }
+    if (visible(info)) shown++;
   }
+  curSpeed = speed;
   $("#total-speed").textContent = fmtBytes(speed) + "/s";
-  const b = $("#badge-active");
-  b.hidden = active === 0;
-  b.textContent = active;
-  const any = [...tasks.values()].some(matchesFilter);
-  $("#empty").style.display = tasks.size === 0 || !any ? "block" : "none";
+  for (const k of Object.keys(n)) { const e = $("#c-" + k); if (e) e.textContent = n[k]; }
+  for (const k of Object.keys(chips)) $("#n-" + k).textContent = chips[k];
+  $("#view-count").textContent = `${shown} ${t("items")}`;
+  $("#st-counts").textContent = `${active} ${t("active_n")} · ${waiting} ${t("queued_n")}`;
+  $("#empty").hidden = shown > 0;
+  $("#list").hidden = shown === 0;
+  const nav = $(`.nav[data-scope="${scope}"] span`);
+  $("#view-title").textContent = nav ? nav.textContent : "";
+  const hasSel = [...selected].some((id) => tasks.has(id));
+  for (const id of ["btn-resume-sel", "btn-pause-sel", "btn-remove-sel"]) $("#" + id).disabled = !hasSel;
 }
 
 function upsert(info) {
   tasks.set(info.id, info);
-  renderCard(info);
+  renderRow(info);
   refreshSummary();
 }
-
 function removeTask(id) {
   tasks.delete(id);
-  const el = cards.get(id);
-  if (el) { el.remove(); cards.delete(id); }
+  selected.delete(id);
+  const el = rows.get(id);
+  if (el) { el.remove(); rows.delete(id); }
   refreshSummary();
 }
-
+function rerenderAll() {
+  for (const info of tasks.values()) renderRow(info);
+  refreshSummary();
+}
 async function reloadAll() {
   const list = await invoke("list_tasks");
   const ids = new Set(list.map((x) => x.id));
   for (const id of [...tasks.keys()]) if (!ids.has(id)) removeTask(id);
-  // oldest first so that prepend() leaves the newest on top
-  for (const info of [...list].reverse()) upsert(info);
+  for (const info of [...list].reverse()) upsert(info); // oldest first so prepend() keeps newest on top
+}
+
+// ---------- dialogs ----------
+function openDlg(id) { $("#" + id).hidden = false; }
+function closeDlgs() { $$(".overlay").forEach((o) => (o.hidden = true)); }
+function openAdd(prefill) {
+  if (prefill) $("#url").value = prefill;
+  $("#preview").hidden = true;
+  openDlg("dlg-add");
+  setTimeout(() => $("#url").focus(), 30);
+}
+function openSettings(pane) {
+  loadSettingsForm();
+  setPane(pane || "general");
+  openDlg("dlg-settings");
+  refreshTools();
+}
+function setPane(name) {
+  $$(".snav").forEach((b) => b.classList.toggle("active", b.dataset.pane === name));
+  $$("section.pane").forEach((p) => p.classList.toggle("active", p.dataset.pane === name));
 }
 
 // ---------- add ----------
-async function addFromBar() {
+async function addFromDialog() {
   const url = $("#url").value.trim();
   if (!url) return;
   if (!/^(https?:\/\/|magnet:\?)/i.test(url)) { toast(t("bad_url")); return; }
   try {
-    await invoke("add_task", {
-      req: { url, quality: $("#quality").value, connections: Number($("#conns").value) },
-    });
+    await invoke("add_task", { req: { url, quality: $("#quality").value, connections: Number($("#conns").value) } });
     $("#url").value = "";
-    $("#preview").hidden = true;
+    closeDlgs();
+    toast(t("added"), { ttl: 2500 });
   } catch (e) {
     toast(String(e));
   }
@@ -261,18 +463,51 @@ async function checkLink() {
 // ---------- settings ----------
 function fillConns(sel, current) {
   sel.innerHTML = "";
-  for (const n of [1, 2, 4, 8, 16, 32, 64]) {
+  const list = [1, 2, 4, 8, 16, 32, 64];
+  if (!list.includes(current)) list.push(current);
+  for (const n of list.sort((a, b) => a - b)) {
     const o = document.createElement("option");
     o.value = n;
-    o.textContent = n + (n === 1 ? " " : " ") + t("threads");
+    o.textContent = n + " " + t("threads");
     sel.appendChild(o);
   }
   sel.value = String(current);
-  if (sel.value !== String(current)) {
-    const o = document.createElement("option");
-    o.value = current; o.textContent = current + " " + t("threads");
-    sel.appendChild(o); sel.value = String(current);
+}
+
+function renderAppearanceForm() {
+  $$("#theme-opts button").forEach((b) => b.classList.toggle("active", b.dataset.theme === ap.theme));
+  const sw = $("#swatches");
+  sw.innerHTML = "";
+  for (const c of ACCENTS) {
+    const b = document.createElement("button");
+    b.className = "sw" + (c === ap.accent ? " active" : "");
+    b.style.background = c;
+    b.title = c;
+    b.addEventListener("click", () => { ap.accent = c; renderAppearanceForm(); updateRestartNote(); });
+    sw.appendChild(b);
   }
+  $("#s-accent").value = ap.accent;
+  $("#accent-hex").textContent = ap.accent;
+  $("#s-blur").value = ap.bg_blur; $("#o-blur").textContent = ap.bg_blur + "px";
+  $("#s-dim").value = ap.bg_dim; $("#o-dim").textContent = ap.bg_dim + "%";
+  renderBgThumb();
+}
+async function renderBgThumb() {
+  const th = $("#bg-thumb");
+  if (!ap.background) { th.style.backgroundImage = ""; th.firstElementChild && (th.firstElementChild.hidden = false); return; }
+  if (th.firstElementChild) th.firstElementChild.hidden = true;
+  try {
+    const url = await invoke("background_data", { path: ap.background });
+    th.style.backgroundImage = `url("${url}")`;
+  } catch (e) {
+    th.style.backgroundImage = "";
+    toast(t("bg_error") + ": " + e);
+  }
+}
+function updateRestartNote() {
+  const a = applied, b = ap;
+  const changed = a.accent !== b.accent.toLowerCase() || a.theme !== b.theme || a.background !== b.background || a.bg_blur !== b.bg_blur || a.bg_dim !== b.bg_dim;
+  $("#restart-note").hidden = !changed;
 }
 
 function loadSettingsForm() {
@@ -286,6 +521,16 @@ function loadSettingsForm() {
   $("#s-bridge").checked = settings.bridge_enabled;
   $("#s-port").value = settings.bridge_port;
   fillConns($("#conns"), settings.connections);
+  ap = appearanceOf(settings);
+  renderAppearanceForm();
+  updateRestartNote();
+}
+
+function refreshStatus() {
+  const b = $("#bridge-state");
+  b.textContent = settings.bridge_enabled ? t("bridge_on") : t("bridge_off");
+  b.parentElement.classList.toggle("on", !!settings.bridge_enabled);
+  $("#st-dir").textContent = String(settings.download_dir || "");
 }
 
 async function saveSettings() {
@@ -300,6 +545,8 @@ async function saveSettings() {
     clipboard_auto: $("#s-clip-auto").checked,
     bridge_enabled: $("#s-bridge").checked,
     bridge_port: Number($("#s-port").value) || settings.bridge_port,
+    accent: ap.accent.toLowerCase(), theme: ap.theme, background: ap.background,
+    bg_blur: ap.bg_blur, bg_dim: ap.bg_dim,
   };
   try {
     await invoke("save_settings", { settings: next });
@@ -307,7 +554,8 @@ async function saveSettings() {
     lang = settings.language;
     loadSettingsForm();
     applyLang();
-    toast(t("saved"));
+    refreshStatus();
+    toast(t("saved"), { ttl: 2500 });
   } catch (e) {
     toast(String(e));
   }
@@ -328,8 +576,7 @@ async function runTool(btn, cmd) {
   btn.disabled = true;
   btn.textContent = t("working");
   try {
-    const msg = await invoke(cmd);
-    toast(msg || "OK", { ttl: 8000 });
+    toast((await invoke(cmd)) || "OK", { ttl: 8000 });
   } catch (e) {
     toast(String(e), { ttl: 10000 });
   } finally {
@@ -339,43 +586,21 @@ async function runTool(btn, cmd) {
   }
 }
 
-// ---------- wiring ----------
-function setView(name) {
-  $$(".nav").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
-  $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + name));
-  if (name === "settings") refreshTools();
-}
-
-function setFilter(f) {
-  filter = f;
-  $$(".tab").forEach((b) => b.classList.toggle("active", b.dataset.filter === f));
-  for (const info of tasks.values()) renderCard(info);
-  refreshSummary();
-}
-
+// ---------- events from the core ----------
 function handleEvent(ev) {
   switch (ev.type) {
-    case "task": {
-      const { type, ...info } = ev;
-      upsert(info);
-      break;
-    }
-    case "removed":
-      removeTask(ev.id);
-      break;
+    case "task": { const { type, ...info } = ev; upsert(info); break; }
+    case "removed": removeTask(ev.id); break;
     case "clipboard":
       toast(t("clip_found"), {
-        url: ev.url,
-        ttl: 12000,
+        url: ev.url, ttl: 12000,
         actions: [
           { label: t("clip_dl"), primary: true, fn: () => invoke("add_task", { req: { url: ev.url, quality: $("#quality").value } }).catch((e) => toast(String(e))) },
           { label: t("clip_ignore") },
         ],
       });
       break;
-    case "extension":
-      toast(t("from_browser"), { url: ev.url, ttl: 4000 });
-      break;
+    case "extension": toast(t("from_browser"), { url: ev.url, ttl: 4000 }); break;
     case "tool":
       toast(`${ev.name}: ${ev.message}`, { ttl: ev.done ? 6000 : 3000 });
       if (ev.done) refreshTools();
@@ -383,20 +608,49 @@ function handleEvent(ev) {
   }
 }
 
+const selIds = () => [...selected].filter((id) => tasks.has(id));
+const looksLikeUrl = (s) => /^(https?:\/\/|magnet:\?)\S+$/i.test((s || "").trim());
+
+// ---------- wiring ----------
 async function init() {
+  paintIcons();
   settings = await invoke("get_settings");
   lang = settings.language || "vi";
+  applied = appearanceOf(settings);
+  await applyAppearance(settings);
   loadSettingsForm();
+  refreshStatus();
   applyLang();
 
-  $$(".nav").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
-  $$(".tab").forEach((b) => b.addEventListener("click", () => setFilter(b.dataset.filter)));
-  $("#btn-add").addEventListener("click", addFromBar);
+  $$(".nav").forEach((b) => b.addEventListener("click", () => {
+    scope = b.dataset.scope;
+    $$(".nav").forEach((x) => x.classList.toggle("active", x === b));
+    rerenderAll();
+  }));
+  $$(".chip").forEach((b) => b.addEventListener("click", () => {
+    filter = b.dataset.filter;
+    $$(".chip").forEach((x) => x.classList.toggle("active", x === b));
+    rerenderAll();
+  }));
+  $("#search").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); rerenderAll(); });
+
+  $("#btn-open-add").addEventListener("click", () => openAdd());
+  $("#btn-empty-add").addEventListener("click", () => openAdd());
+  $("#btn-add").addEventListener("click", addFromDialog);
   $("#btn-check").addEventListener("click", checkLink);
-  $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") addFromBar(); });
+  $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") addFromDialog(); });
   $("#btn-pause-all").addEventListener("click", () => invoke("pause_all"));
   $("#btn-resume-all").addEventListener("click", () => invoke("resume_all"));
   $("#btn-clear").addEventListener("click", () => invoke("clear_finished"));
+  $("#btn-pause-sel").addEventListener("click", () => selIds().forEach((id) => invoke("pause_task", { id })));
+  $("#btn-resume-sel").addEventListener("click", () => selIds().forEach((id) => invoke("resume_task", { id })));
+  $("#btn-remove-sel").addEventListener("click", () => selIds().forEach((id) => invoke("remove_task", { id, deleteFiles: false })));
+
+  $("#btn-settings").addEventListener("click", () => openSettings());
+  $$("[data-close]").forEach((b) => b.addEventListener("click", closeDlgs));
+  $$(".overlay").forEach((o) => o.addEventListener("mousedown", (e) => { if (e.target === o) closeDlgs(); }));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDlgs(); });
+  $$(".snav").forEach((b) => b.addEventListener("click", () => setPane(b.dataset.pane)));
   $("#btn-save").addEventListener("click", saveSettings);
   $("#btn-pick").addEventListener("click", async () => {
     const p = await invoke("pick_folder");
@@ -405,10 +659,40 @@ async function init() {
   $("#btn-ytdlp").addEventListener("click", (e) => runTool(e.currentTarget, "install_ytdlp"));
   $("#btn-ffmpeg").addEventListener("click", (e) => runTool(e.currentTarget, "install_ffmpeg"));
 
+  // appearance controls: edited here, applied after a restart
+  $$("#theme-opts button").forEach((b) => b.addEventListener("click", () => { ap.theme = b.dataset.theme; renderAppearanceForm(); updateRestartNote(); }));
+  $("#s-accent").addEventListener("input", (e) => { ap.accent = e.target.value; renderAppearanceForm(); updateRestartNote(); });
+  $("#s-blur").addEventListener("input", (e) => { ap.bg_blur = Number(e.target.value); $("#o-blur").textContent = ap.bg_blur + "px"; updateRestartNote(); });
+  $("#s-dim").addEventListener("input", (e) => { ap.bg_dim = Number(e.target.value); $("#o-dim").textContent = ap.bg_dim + "%"; updateRestartNote(); });
+  $("#btn-bg-pick").addEventListener("click", async () => {
+    const p = await invoke("pick_image");
+    if (p) { ap.background = p; renderAppearanceForm(); updateRestartNote(); }
+  });
+  $("#btn-bg-clear").addEventListener("click", () => { ap.background = null; renderAppearanceForm(); updateRestartNote(); });
+  $("#btn-restart").addEventListener("click", async () => {
+    await saveSettings();
+    invoke("restart_app");
+  });
+
+  // paste / drop a link anywhere
+  document.addEventListener("paste", (e) => {
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || ""))) return;
+    const txt = (e.clipboardData && e.clipboardData.getData("text")) || "";
+    if (looksLikeUrl(txt)) { e.preventDefault(); openAdd(txt.trim()); }
+  });
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const txt = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "";
+    const first = txt.split(/\r?\n/).find((l) => looksLikeUrl(l));
+    if (first) openAdd(first.trim());
+  });
+
   await listen("rg-event", (e) => handleEvent(e.payload));
   await listen("rg-resync", () => reloadAll());
   await reloadAll();
   refreshSummary();
+  drawSpark();
 }
 
 init().catch((e) => {
