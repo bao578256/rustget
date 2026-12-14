@@ -23,7 +23,22 @@ const FFMPEG_FILE: &str = "ffmpeg.exe";
 #[cfg(not(windows))]
 const FFMPEG_FILE: &str = "ffmpeg";
 
+/// Next line as text; invalid UTF-8 is replaced instead of failing the download.
+async fn next_line_lossy<R: tokio::io::AsyncBufRead + Unpin>(r: &mut R, buf: &mut Vec<u8>) -> std::io::Result<Option<String>> {
+    buf.clear();
+    if r.read_until(b'\n', buf).await? == 0 {
+        return Ok(None);
+    }
+    while matches!(buf.last(), Some(b'\n') | Some(b'\r')) {
+        buf.pop();
+    }
+    Ok(Some(String::from_utf8_lossy(buf).into_owned()))
+}
+
 fn hide(cmd: &mut Command) {
+    // Windows pipes use the ANSI code page by default; force UTF-8 so titles with
+    // Vietnamese letters are not mangled.
+    cmd.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
     #[cfg(windows)]
     {
         // CREATE_NO_WINDOW: no flashing console when the GUI app runs a tool.
@@ -220,6 +235,7 @@ fn common_args(
 ) {
     args.push("--no-playlist".into());
     args.push("--no-warnings".into());
+    args.extend(["--encoding".into(), "utf-8".into()]);
     if let Some(p) = proxy.as_deref().filter(|s| !s.trim().is_empty()) {
         args.extend(["--proxy".into(), p.into()]);
     }
@@ -263,6 +279,68 @@ pub fn format_args(quality: &str, have_ffmpeg: bool) -> Vec<String> {
             vec!["-f".into(), sel, "--merge-output-format".into(), "mp4".into()]
         }
     }
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PlaylistEntry {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+    pub duration: Option<f64>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PlaylistInfo {
+    pub title: String,
+    pub uploader: Option<String>,
+    pub entries: Vec<PlaylistEntry>,
+    /// Suggested sub-folder for the whole playlist.
+    pub folder: PathBuf,
+}
+
+/// Quick listing of a playlist (no per-video lookups).
+pub async fn list_playlist(p: &MediaParams) -> Result<PlaylistInfo, DlError> {
+    let mut args: Vec<String> = vec!["--dump-single-json".into(), "--flat-playlist".into(), "--playlist-end".into(), "500".into()];
+    common_args(&mut args, &p.proxy, &p.user_agent, &p.referer, &p.cookies, &None);
+    args.retain(|a| a != "--no-playlist");
+    args.push("--".into());
+    args.push(p.url.clone());
+    let mut c = Command::new(&p.ytdlp);
+    c.args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    hide(&mut c);
+    let out = c.output().await.map_err(spawn_err)?;
+    if !out.status.success() {
+        return Err(DlError::msg(last_error(&String::from_utf8_lossy(&out.stderr))));
+    }
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| DlError::msg(e.to_string()))?;
+    let entries: Vec<PlaylistEntry> = v["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let id = e["id"].as_str().unwrap_or("").to_string();
+            let url = match e["url"].as_str() {
+                Some(u) if u.starts_with("http") => u.to_string(),
+                _ if !id.is_empty() && e["ie_key"].as_str().map(|k| k.eq_ignore_ascii_case("youtube")).unwrap_or(true) => format!("https://www.youtube.com/watch?v={id}"),
+                _ => return None,
+            };
+            Some(PlaylistEntry {
+                title: e["title"].as_str().unwrap_or(&url).to_string(),
+                duration: e["duration"].as_f64(),
+                id,
+                url,
+            })
+        })
+        .collect();
+    if entries.is_empty() {
+        return Err(DlError::msg("Danh sách phát trống hoặc không truy cập được"));
+    }
+    Ok(PlaylistInfo {
+        title: v["title"].as_str().unwrap_or("Playlist").to_string(),
+        uploader: v["uploader"].as_str().or(v["channel"].as_str()).map(str::to_owned),
+        entries,
+        folder: PathBuf::new(),
+    })
 }
 
 /// Ask yt-dlp what is behind a link (title, thumbnail, available heights).
@@ -409,8 +487,9 @@ async fn download_once(p: &MediaParams, prog: &Arc<MediaProgress>, cancel: &Canc
     let err_buf = Arc::new(Mutex::new(String::new()));
     let eb = err_buf.clone();
     let err_task = tokio::spawn(async move {
-        let mut lines = BufReader::new(stderr).lines();
-        while let Ok(Some(l)) = lines.next_line().await {
+        let mut rd = BufReader::new(stderr);
+        let mut raw = Vec::new();
+        while let Ok(Some(l)) = next_line_lossy(&mut rd, &mut raw).await {
             let mut b = eb.lock().unwrap();
             b.push_str(&l);
             b.push('\n');
@@ -422,7 +501,8 @@ async fn download_once(p: &MediaParams, prog: &Arc<MediaProgress>, cancel: &Canc
         }
     });
 
-    let mut lines = BufReader::new(stdout).lines();
+    let mut rd = BufReader::new(stdout);
+    let mut raw = Vec::new();
     loop {
         tokio::select! {
             biased;
@@ -431,7 +511,7 @@ async fn download_once(p: &MediaParams, prog: &Arc<MediaProgress>, cancel: &Canc
                 err_task.abort();
                 return Err(DlError::Cancelled);
             }
-            line = lines.next_line() => match line {
+            line = next_line_lossy(&mut rd, &mut raw) => match line {
                 Ok(Some(l)) => {
                     if parse_progress(&l, &prog) {
                     } else if let Some(t) = l.strip_prefix("RGTITLE|") {
@@ -462,6 +542,17 @@ async fn download_once(p: &MediaParams, prog: &Arc<MediaProgress>, cancel: &Canc
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn lossy_lines_survive_invalid_utf8() {
+        // "RGTITLE|Ti\xe1ng" is cp1252-style output, not valid UTF-8.
+        let mut data: &[u8] = b"RGTITLE|Ti\xe1ng Vi\r\nsecond\n";
+        let mut raw = Vec::new();
+        let a = next_line_lossy(&mut data, &mut raw).await.unwrap().unwrap();
+        assert!(a.starts_with("RGTITLE|Ti") && a.contains('\u{FFFD}'));
+        assert_eq!(next_line_lossy(&mut data, &mut raw).await.unwrap().unwrap(), "second");
+        assert!(next_line_lossy(&mut data, &mut raw).await.unwrap().is_none());
+    }
 
     #[test]
     fn progress_lines() {

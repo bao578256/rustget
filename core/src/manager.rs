@@ -598,6 +598,21 @@ impl Manager {
 
     // -- helpers exposed to the UI ----------------------------------------------
 
+    pub async fn analyze_playlist(&self, url: &str) -> Result<ytdlp::PlaylistInfo, String> {
+        let s = self.settings();
+        let ytdlp = self.ensure_ytdlp(&s).await.map_err(|e| e.to_string())?;
+        let p = MediaParams {
+            url: url.to_string(),
+            proxy: s.proxy.clone(),
+            user_agent: s.user_agent.clone(),
+            ytdlp,
+            ..Default::default()
+        };
+        let mut info = ytdlp::list_playlist(&p).await.map_err(|e| e.to_string())?;
+        info.folder = s.download_dir.join(crate::util::sanitize_filename(&info.title));
+        Ok(info)
+    }
+
     pub async fn analyze(&self, url: &str, req: &AddRequest) -> Result<MediaInfo, String> {
         let s = self.settings();
         let ytdlp = self.ensure_ytdlp(&s).await.map_err(|e| e.to_string())?;

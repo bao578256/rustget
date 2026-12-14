@@ -283,6 +283,25 @@
   </div>
 
 
+  <!-- PLAYLIST -->
+  <div id="dlg-playlist" class="overlay" hidden>
+    <div class="modal pl" role="dialog" aria-modal="true">
+      <header class="m-head"><h2 id="pl-title">Playlist</h2><button class="icon-btn" data-close><i data-ic="x"></i></button></header>
+      <div id="pl-loading" class="pl-loading muted" data-i18n="pl_loading">Đang đọc danh sách phát…</div>
+      <div id="pl-body" hidden>
+        <div class="pl-bar"><span id="pl-count"></span><span class="grow"></span>
+          <button id="pl-all" class="linkact" data-i18n="select_all">Chọn tất cả</button>
+          <button id="pl-none" class="linkact" data-i18n="select_none">Bỏ chọn</button></div>
+        <div id="pl-list" class="pl-list"></div>
+        <div class="pl-opts">
+          <label class="field"><span data-i18n="quality">Chất lượng</span><select id="pl-quality"></select></label>
+          <label class="chk"><input id="pl-folder" type="checkbox" checked><span data-i18n="pl_folder">Lưu vào thư mục riêng của danh sách</span></label>
+        </div>
+      </div>
+      <footer class="m-foot"><button class="ghost" data-close data-i18n="cancel">Hủy</button><button id="pl-go" class="primary" disabled data-i18n="download">Tải xuống</button></footer>
+    </div>
+  </div>
+
   <!-- WELCOME (first run only) -->
   <div id="dlg-welcome" class="overlay" hidden>
     <div class="modal wiz" role="dialog" aria-modal="true">

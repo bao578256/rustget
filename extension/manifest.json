@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RustGet Integration",
   "short_name": "RustGet",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Send downloads and videos from your browser to the RustGet desktop app (multi-connection, resumable).",
   "minimum_chrome_version": "110",
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },

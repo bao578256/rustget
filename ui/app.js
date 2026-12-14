@@ -449,17 +449,93 @@ function setPane(name) {
 
 // ---------- add ----------
 const urlLines = (txt) => (txt || "").split(/\s*[\r\n]+\s*/).map((l) => l.trim()).filter(Boolean);
+function isPlaylistUrl(u) {
+  try {
+    const x = new URL(u);
+    if (!/(^|\.)(youtube\.com|youtu\.be)$/i.test(x.hostname)) return false;
+    return x.searchParams.has("list") && (x.pathname === "/playlist" || !x.searchParams.has("v"));
+  } catch { return false; }
+}
 async function addUrls(txt, quality, conns) {
   const lines = urlLines(txt);
   const ok = lines.filter((l) => /^(https?:\/\/|magnet:\?)/i.test(l));
   if (!ok.length) { toast(t("bad_url")); return false; }
+  const lists = ok.filter(isPlaylistUrl);
+  const singles = ok.filter((u) => !isPlaylistUrl(u));
   try {
-    for (const url of ok) await invoke("add_task", { req: { url, quality: quality || "best", connections: conns || settings.connections } });
-    toast(t("added"), { ttl: 3500, actions: isOmni() && curView !== "downloads" ? [{ label: t("view_downloads"), fn: () => setView("downloads") }] : [] });
+    for (const url of singles) await invoke("add_task", { req: { url, quality: quality || "best", connections: conns || settings.connections } });
+    if (singles.length) {
+      toast(t("added"), { ttl: 3500, actions: isOmni() && curView !== "downloads" ? [{ label: t("view_downloads"), fn: () => setView("downloads") }] : [] });
+    }
+    if (lists.length) openPlaylist(lists[0], quality, conns);
     return true;
   } catch (e) {
     toast(String(e));
     return false;
+  }
+}
+
+// ---------- playlist picker ----------
+let plInfo = null;
+let plSel = new Set();
+let plConns = 0;
+function plRefresh() {
+  const n = plSel.size;
+  $("#pl-count").textContent = `${n} / ${plInfo ? plInfo.entries.length : 0} ${t("pl_selected")}`;
+  $("#pl-go").disabled = n === 0;
+  $("#pl-go").textContent = n ? `${t("download")} (${n})` : t("download");
+  $$("#pl-list .pl-item input").forEach((cb) => (cb.checked = plSel.has(Number(cb.dataset.i))));
+}
+async function openPlaylist(url, quality, conns) {
+  plInfo = null; plSel = new Set(); plConns = conns || 0;
+  $("#pl-title").textContent = "Playlist";
+  $("#pl-loading").hidden = false; $("#pl-loading").textContent = t("pl_loading");
+  $("#pl-body").hidden = true;
+  $("#pl-go").disabled = true;
+  $("#pl-quality").innerHTML = $("#quality").innerHTML;
+  $("#pl-quality").value = quality || "best";
+  openDlg("dlg-playlist");
+  try {
+    plInfo = await invoke("analyze_playlist", { url });
+  } catch (e) {
+    $("#dlg-playlist").hidden = true;
+    toast(String(e), { ttl: 9000 });
+    return;
+  }
+  $("#pl-title").textContent = plInfo.title + (plInfo.uploader ? ` · ${plInfo.uploader}` : "");
+  const list = $("#pl-list");
+  list.innerHTML = "";
+  plInfo.entries.forEach((e, i) => {
+    plSel.add(i);
+    const row = document.createElement("label");
+    row.className = "pl-item";
+    row.innerHTML = '<input type="checkbox" checked><span class="n"></span><span class="t"></span><span class="d"></span>';
+    const cb = $("input", row);
+    cb.dataset.i = i;
+    $(".n", row).textContent = i + 1;
+    $(".t", row).textContent = e.title;
+    $(".t", row).title = e.title;
+    $(".d", row).textContent = fmtDur(e.duration);
+    cb.addEventListener("change", () => { cb.checked ? plSel.add(i) : plSel.delete(i); plRefresh(); });
+    list.appendChild(row);
+  });
+  $("#pl-loading").hidden = true;
+  $("#pl-body").hidden = false;
+  plRefresh();
+}
+async function plDownload() {
+  if (!plInfo || !plSel.size) return;
+  const q = $("#pl-quality").value;
+  const dir = $("#pl-folder").checked ? plInfo.folder : undefined;
+  const picks = [...plSel].sort((a, b) => a - b).map((i) => plInfo.entries[i]);
+  $("#pl-go").disabled = true;
+  try {
+    for (const e of picks) await invoke("add_task", { req: { url: e.url, quality: q, connections: plConns || settings.connections, dir } });
+    $("#dlg-playlist").hidden = true;
+    toast(`${t("added")} (${picks.length})`, { ttl: 4000, actions: isOmni() && curView !== "downloads" ? [{ label: t("view_downloads"), fn: () => setView("downloads") }] : [] });
+  } catch (e) {
+    toast(String(e));
+    $("#pl-go").disabled = false;
   }
 }
 async function addFromDialog() {
@@ -799,7 +875,7 @@ function handleEvent(ev) {
       toast(t("clip_found"), {
         url: ev.url, ttl: 12000,
         actions: [
-          { label: t("clip_dl"), primary: true, fn: () => invoke("add_task", { req: { url: ev.url, quality: $("#quality").value } }).catch((e) => toast(String(e))) },
+          { label: t("clip_dl"), primary: true, fn: () => addUrls(ev.url, $("#quality").value) },
           { label: t("clip_ignore") },
         ],
       });
@@ -857,6 +933,9 @@ async function init() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDlgs(); });
   $$(".snav").forEach((b) => b.addEventListener("click", () => setPane(b.dataset.pane)));
   $("#btn-save").addEventListener("click", saveSettings);
+  $("#pl-all").addEventListener("click", () => { plSel = new Set(plInfo.entries.map((_, i) => i)); plRefresh(); });
+  $("#pl-none").addEventListener("click", () => { plSel = new Set(); plRefresh(); });
+  $("#pl-go").addEventListener("click", plDownload);
   $("#btn-upd-check").addEventListener("click", () => checkUpdate(true));
   $("#btn-upd-now").addEventListener("click", (e) => applyUpdate(e.currentTarget));
   $("#btn-upd-apply").addEventListener("click", (e) => applyUpdate(e.currentTarget));

@@ -2,6 +2,14 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/). Mục mới nhất ở trên cùng; workflow phát hành chèn mục khớp với phiên bản vào mô tả Release.
 
+## [0.3.1] - 2026-12-14
+
+### Sửa lỗi
+- Tải video trên Windows báo "invalid utf-8 sequence": ép yt-dlp xuất UTF-8 và đọc đầu ra an toàn với byte không hợp lệ.
+
+### Thêm mới
+- Tải danh sách phát (playlist) YouTube: hộp thoại chọn/bỏ chọn từng video, chọn chất lượng, lưu vào thư mục riêng.
+
 ## [0.3.0] - 2026-12-14
 
 ### Thêm mới

@@ -65,6 +65,11 @@ async fn analyze_url(m: M<'_>, url: String) -> Result<MediaInfo, String> {
 }
 
 #[tauri::command]
+async fn analyze_playlist(m: M<'_>, url: String) -> Result<rustget_core::ytdlp::PlaylistInfo, String> {
+    m.analyze_playlist(&url).await
+}
+
+#[tauri::command]
 async fn tools_status(m: M<'_>) -> Result<serde_json::Value, String> {
     Ok(m.tools_status().await)
 }
@@ -302,6 +307,7 @@ fn main() {
             get_settings,
             save_settings,
             analyze_url,
+            analyze_playlist,
             tools_status,
             install_ytdlp,
             install_ffmpeg,

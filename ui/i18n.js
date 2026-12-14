@@ -73,6 +73,8 @@ window.I18N = {
     w3_title: "Mọi thứ đã sẵn sàng",
     w3_text: "Bạn có thể đổi màu, hình nền và các tùy chọn khác trong Cài đặt. Màn hình này chỉ hiện ở lần mở đầu tiên; muốn xem lại, vào Cài đặt → Giới thiệu.",
     show_welcome: "Xem lại màn hình chào",
+    pl_loading: "Đang đọc danh sách phát…", pl_selected: "video đã chọn", select_all: "Chọn tất cả", select_none: "Bỏ chọn",
+    pl_folder: "Lưu vào thư mục riêng của danh sách",
     // layout, home, updates
     nav_home: "Trang chủ", nav_downloads: "Tải xuống", nav_app: "ỨNG DỤNG",
     home_title: "Dán liên kết. Lấy tập tin.",
@@ -161,6 +163,8 @@ window.I18N = {
     w3_title: "All set",
     w3_text: "You can change colours, wallpaper and other options in Settings. This screen only shows the first time; to see it again go to Settings → About.",
     show_welcome: "Show the welcome screen again",
+    pl_loading: "Reading the playlist…", pl_selected: "videos selected", select_all: "Select all", select_none: "None",
+    pl_folder: "Save into a folder for this playlist",
     // layout, home, updates
     nav_home: "Home", nav_downloads: "Downloads", nav_app: "APP",
     home_title: "Paste a link. Get the file.",
