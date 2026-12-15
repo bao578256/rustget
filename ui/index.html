@@ -89,6 +89,9 @@
         <span class="sep"></span>
         <button class="icon-btn" id="btn-remove-sel" data-i18n-title="remove" title="Xóa"><i data-ic="trash"></i></button>
         <button class="icon-btn" id="btn-clear" data-i18n-title="clear_done" title="Xóa mục đã xong"><i data-ic="broom"></i></button>
+        <span class="sep"></span>
+        <button class="icon-btn" id="btn-cancel-all" data-i18n-title="cancel_all" title="Hủy tất cả"><i data-ic="stop"></i></button>
+        <button class="icon-btn" id="btn-remove-all" data-i18n-title="remove_all" title="Xóa tất cả"><i data-ic="trash-all"></i></button>
         <div class="grow"></div>
         <label class="search"><i data-ic="search"></i><input id="search" type="text" spellcheck="false" autocomplete="off" data-i18n-ph="search_ph" placeholder="Tìm trong danh sách"></label>
       </div>
@@ -299,6 +302,14 @@
         </div>
       </div>
       <footer class="m-foot"><button class="ghost" data-close data-i18n="cancel">Hủy</button><button id="pl-go" class="primary" disabled data-i18n="download">Tải xuống</button></footer>
+    </div>
+  </div>
+
+  <div id="dlg-confirm" class="overlay" hidden>
+    <div class="modal small" role="dialog" aria-modal="true">
+      <header class="m-head"><h2 id="cf-title"></h2></header>
+      <div class="m-body"><p id="cf-text" style="margin:0"></p></div>
+      <footer class="m-foot"><button id="cf-no" class="ghost" data-i18n="cancel">Hủy</button><button id="cf-yes" class="primary"></button></footer>
     </div>
   </div>
 

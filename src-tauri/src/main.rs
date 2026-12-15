@@ -45,6 +45,16 @@ fn resume_all(m: M) {
 }
 
 #[tauri::command]
+fn cancel_all(m: M) {
+    m.cancel_all()
+}
+
+#[tauri::command]
+fn remove_all(m: M) {
+    m.remove_all()
+}
+
+#[tauri::command]
 fn clear_finished(m: M) {
     m.clear_finished()
 }
@@ -304,6 +314,8 @@ fn main() {
             pause_all,
             resume_all,
             clear_finished,
+            cancel_all,
+            remove_all,
             get_settings,
             save_settings,
             analyze_url,

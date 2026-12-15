@@ -87,11 +87,13 @@ async fn ping(State(c): State<Ctx>, h: HeaderMap) -> Response {
     }
 }
 
-async fn add(State(c): State<Ctx>, h: HeaderMap, Json(req): Json<AddRequest>) -> Response {
+async fn add(State(c): State<Ctx>, h: HeaderMap, Json(mut req): Json<AddRequest>) -> Response {
     let origin = match check(&h, c.port) {
         Ok(o) => o,
         Err(s) => return s.into_response(),
     };
+    // The browser already dropped its own copy, so never refuse as "already downloaded".
+    req.redownload = true;
     let url = req.url.clone();
     let body = match c.m.add(req) {
         Ok(id) => {

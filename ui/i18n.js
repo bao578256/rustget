@@ -73,6 +73,10 @@ window.I18N = {
     w3_title: "Mọi thứ đã sẵn sàng",
     w3_text: "Bạn có thể đổi màu, hình nền và các tùy chọn khác trong Cài đặt. Màn hình này chỉ hiện ở lần mở đầu tiên; muốn xem lại, vào Cài đặt → Giới thiệu.",
     show_welcome: "Xem lại màn hình chào",
+    cancel_all: "Hủy tất cả", remove_all: "Xóa tất cả",
+    cancel_all_q: "Hủy mọi tác vụ chưa xong và xóa dữ liệu tải dở? Các tập tin đã tải xong được giữ lại",
+    remove_all_q: "Xóa toàn bộ danh sách? Các tập tin đã tải xong vẫn nằm trong thư mục tải về",
+    already_done: "Đã tải xong trước đó", download_again: "Tải lại",
     pl_loading: "Đang đọc danh sách phát…", pl_selected: "video đã chọn", select_all: "Chọn tất cả", select_none: "Bỏ chọn",
     pl_folder: "Lưu vào thư mục riêng của danh sách",
     // layout, home, updates
@@ -163,6 +167,10 @@ window.I18N = {
     w3_title: "All set",
     w3_text: "You can change colours, wallpaper and other options in Settings. This screen only shows the first time; to see it again go to Settings → About.",
     show_welcome: "Show the welcome screen again",
+    cancel_all: "Cancel all", remove_all: "Remove all",
+    cancel_all_q: "Cancel every unfinished download and delete the partial data? Finished files are kept",
+    remove_all_q: "Clear the whole list? Finished files stay in your download folder",
+    already_done: "Already downloaded", download_again: "Download again",
     pl_loading: "Reading the playlist…", pl_selected: "videos selected", select_all: "Select all", select_none: "None",
     pl_folder: "Save into a folder for this playlist",
     // layout, home, updates

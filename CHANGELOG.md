@@ -2,6 +2,14 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/). Mục mới nhất ở trên cùng; workflow phát hành chèn mục khớp với phiên bản vào mô tả Release.
 
+## [0.3.2] - 2026-12-15
+
+### Sửa lỗi
+- Không tải lại link đã tải xong trước đó (file còn trên ổ đĩa): hiện thông báo kèm nút "Tải lại". Link từ extension trình duyệt vẫn luôn được nhận.
+
+### Thêm mới
+- Nút "Hủy tất cả" (hủy mọi tác vụ chưa xong, xóa dữ liệu tải dở) và "Xóa tất cả" (xóa sạch danh sách, giữ file đã tải), có hộp xác nhận.
+
 ## [0.3.1] - 2026-12-14
 
 ### Sửa lỗi

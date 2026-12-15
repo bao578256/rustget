@@ -237,6 +237,19 @@ impl Manager {
         if self.has_active(&url) {
             return Err("Liên kết này đã có trong danh sách".into());
         }
+        if !req.redownload {
+            // Same link already downloaded and the file is still there → do not fetch it again.
+            let done = self.0.tasks.lock().unwrap().values().find_map(|e| {
+                (e.info.url == url && e.info.status == TaskStatus::Done)
+                    .then(|| e.info.file.clone())
+                    .flatten()
+                    .filter(|f| f.exists())
+            });
+            if let Some(f) = done {
+                let name = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                return Err(format!("DONE|{name}"));
+            }
+        }
         let s = self.settings();
         let kind = req.kind.unwrap_or_else(|| classify(&url));
         #[cfg(not(feature = "torrent"))]
@@ -375,6 +388,21 @@ impl Manager {
         self.emit(Event::Removed { id });
         self.persist();
         self.schedule();
+    }
+
+    /// Cancel everything that is not finished (partial data is deleted).
+    pub fn cancel_all(&self) {
+        let ids: Vec<TaskId> = self.list().into_iter().filter(|i| i.status != TaskStatus::Done).map(|i| i.id).collect();
+        for id in ids {
+            self.remove(id, false);
+        }
+    }
+
+    /// Empty the whole list. Finished files stay on disk.
+    pub fn remove_all(&self) {
+        for id in self.list().into_iter().map(|i| i.id).collect::<Vec<_>>() {
+            self.remove(id, false);
+        }
     }
 
     pub fn clear_finished(&self) {

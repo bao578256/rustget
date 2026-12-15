@@ -40,6 +40,8 @@ const ICONS = {
   pause: P('<path d="M8 5.5v13M16 5.5v13"/>'),
   "play-all": P('<path d="M5 5.5v13l8-6.5zM13.5 5.5v13l7-6.5z"/>'),
   "pause-all": P('<path d="M6 5.5v13M11 5.5v13M16 7.5v9"/>'),
+  stop: P('<rect x="6" y="6" width="12" height="12" rx="2.5"/>'),
+  "trash-all": P('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M9.5 11l5 5M14.5 11l-5 5"/>'),
   trash: P('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/>'),
   broom: P('<path d="m14 4 6 6M13 5 4.5 13.5l4 4L17 9M7 15l2 2"/>'),
   search: P('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>'),
@@ -401,6 +403,18 @@ async function reloadAll() {
 }
 
 // ---------- dialogs ----------
+function askConfirm(title, text, okLabel) {
+  return new Promise((resolve) => {
+    $("#cf-title").textContent = title;
+    $("#cf-text").textContent = text;
+    $("#cf-yes").textContent = okLabel;
+    const dlg = $("#dlg-confirm");
+    const done = (v) => { dlg.hidden = true; $("#cf-yes").onclick = $("#cf-no").onclick = null; resolve(v); };
+    $("#cf-yes").onclick = () => done(true);
+    $("#cf-no").onclick = () => done(false);
+    dlg.hidden = false;
+  });
+}
 function openDlg(id) { $("#" + id).hidden = false; }
 // The welcome wizard is only closed by finishing / skipping it, so it is marked as seen.
 function closeDlgs() {
@@ -462,17 +476,31 @@ async function addUrls(txt, quality, conns) {
   if (!ok.length) { toast(t("bad_url")); return false; }
   const lists = ok.filter(isPlaylistUrl);
   const singles = ok.filter((u) => !isPlaylistUrl(u));
-  try {
-    for (const url of singles) await invoke("add_task", { req: { url, quality: quality || "best", connections: conns || settings.connections } });
-    if (singles.length) {
-      toast(t("added"), { ttl: 3500, actions: isOmni() && curView !== "downloads" ? [{ label: t("view_downloads"), fn: () => setView("downloads") }] : [] });
+  let added = 0;
+  const q = quality || "best";
+  const c = conns || settings.connections;
+  for (const url of singles) {
+    try {
+      await invoke("add_task", { req: { url, quality: q, connections: c } });
+      added++;
+    } catch (e) {
+      const m = String(e);
+      if (m.startsWith("DONE|")) {
+        // Already downloaded: do not fetch it again unless the user insists.
+        toast(`${t("already_done")}: ${m.slice(5)}`, {
+          ttl: 9000,
+          actions: [{ label: t("download_again"), fn: () => invoke("add_task", { req: { url, quality: q, connections: c, redownload: true } }).catch((x) => toast(String(x))) }, { label: t("clip_ignore") }],
+        });
+      } else {
+        toast(m);
+      }
     }
-    if (lists.length) openPlaylist(lists[0], quality, conns);
-    return true;
-  } catch (e) {
-    toast(String(e));
-    return false;
   }
+  if (added) {
+    toast(`${t("added")}${added > 1 ? ` (${added})` : ""}`, { ttl: 3500, actions: isOmni() && curView !== "downloads" ? [{ label: t("view_downloads"), fn: () => setView("downloads") }] : [] });
+  }
+  if (lists.length) openPlaylist(lists[0], quality, conns);
+  return true;
 }
 
 // ---------- playlist picker ----------
@@ -923,6 +951,13 @@ async function init() {
   $("#btn-pause-all").addEventListener("click", () => invoke("pause_all"));
   $("#btn-resume-all").addEventListener("click", () => invoke("resume_all"));
   $("#btn-clear").addEventListener("click", () => invoke("clear_finished"));
+  $("#btn-cancel-all").addEventListener("click", async () => {
+    const n = [...tasks.values()].filter((x) => x.status !== "done").length;
+    if (n && (await askConfirm(t("cancel_all"), `${t("cancel_all_q")} (${n})`, t("cancel_all")))) invoke("cancel_all");
+  });
+  $("#btn-remove-all").addEventListener("click", async () => {
+    if (tasks.size && (await askConfirm(t("remove_all"), `${t("remove_all_q")} (${tasks.size})`, t("remove_all")))) invoke("remove_all");
+  });
   $("#btn-pause-sel").addEventListener("click", () => selIds().forEach((id) => invoke("pause_task", { id })));
   $("#btn-resume-sel").addEventListener("click", () => selIds().forEach((id) => invoke("resume_task", { id })));
   $("#btn-remove-sel").addEventListener("click", () => selIds().forEach((id) => invoke("remove_task", { id, deleteFiles: false })));

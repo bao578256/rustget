@@ -71,6 +71,9 @@ pub struct AddRequest {
     /// Do not start right away.
     #[serde(default)]
     pub paused: bool,
+    /// Download again even if the same link was already downloaded.
+    #[serde(default)]
+    pub redownload: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
