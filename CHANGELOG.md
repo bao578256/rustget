@@ -2,6 +2,14 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/). Mục mới nhất ở trên cùng; workflow phát hành chèn mục khớp với phiên bản vào mô tả Release.
 
+## [0.3.3] - 2026-12-16
+
+### Thêm mới
+- Tiện ích trình duyệt làm lại theo kiểu Prism: popup có trạng thái kết nối, công tắc bắt tải xuống, tự phát hiện media trên trang, nút "Tất cả liên kết / ảnh / video" (chọn rồi gửi), nút "Mở RustGet".
+- Nút "Tải xuống" nổi trên video; trang cài đặt (loại file, MIME, kích thước tối thiểu, phím bỏ qua, chất lượng, cookie, cổng).
+- Chỉ bắt các tải xuống khớp danh sách đuôi file hoặc MIME thay vì mọi thứ.
+- App: lệnh `/show` cho tiện ích đưa cửa sổ lên trước; `/ping` trả thêm thư mục tải và số kết nối.
+
 ## [0.3.2] - 2026-12-15
 
 ### Sửa lỗi

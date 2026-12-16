@@ -373,8 +373,8 @@ fn main() {
                 loop {
                     match rx.recv().await {
                         Ok(ev) => {
-                            if let Event::Extension { .. } = &ev {
-                                // nothing to do natively; UI shows a toast
+                            if let Event::Show = &ev {
+                                show_main(&handle);
                             }
                             let _ = handle.emit("rg-event", &ev);
                         }

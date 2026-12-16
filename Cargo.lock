@@ -3935,7 +3935,7 @@ dependencies = [
 
 [[package]]
 name = "rustget"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "base64 0.22.1",
  "rustget-core",
@@ -3951,7 +3951,7 @@ dependencies = [
 
 [[package]]
 name = "rustget-core"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "arboard",

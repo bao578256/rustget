@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>RustGet</title><link rel="stylesheet" href="ui.css">
+<style>
+ .wrap { max-width:860px; margin:0 auto; padding:28px 20px 90px; }
+ .bar { display:flex; gap:10px; align-items:center; margin:14px 0; flex-wrap:wrap; }
+ .bar input[type=text] { flex:1; min-width:200px; }
+ .item { display:flex; gap:10px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); }
+ .item:last-child { border:0; } .item input { accent-color:var(--acc); width:16px; height:16px; }
+ .item .t { flex:1; min-width:0; } .item .t div { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+ .item img { width:44px; height:44px; object-fit:cover; border-radius:6px; background:#0b0d13; }
+ .foot { position:fixed; left:0; right:0; bottom:0; padding:14px 20px; background:#0f1117ee; border-top:1px solid var(--line); display:flex; gap:12px; justify-content:center; align-items:center; }
+</style></head>
+<body><div class="wrap">
+ <h2 id="h"></h2><div class="muted" id="src"></div>
+ <div class="bar"><input type="text" id="q"><button class="ghost" id="all"></button><button class="ghost" id="none"></button></div>
+ <div class="card" id="list" style="padding:4px 0"></div>
+</div>
+<div class="foot"><span class="muted" id="msg"></span><button class="primary" id="go"></button></div>
+<script src="common.js"></script><script src="collect.js"></script></body></html>

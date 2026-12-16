@@ -42,6 +42,7 @@ pub fn router(m: Manager, port: u16) -> Router {
     Router::new()
         .route("/ping", get(ping).options(preflight))
         .route("/add", post(add).options(preflight))
+        .route("/show", post(show).options(preflight))
         .with_state(Ctx { m, port })
 }
 
@@ -82,7 +83,21 @@ async fn preflight(State(c): State<Ctx>, h: HeaderMap) -> Response {
 
 async fn ping(State(c): State<Ctx>, h: HeaderMap) -> Response {
     match check(&h, c.port) {
-        Ok(o) => cors(o, Json(json!({"ok": true, "app": "RustGet", "version": env!("CARGO_PKG_VERSION")})).into_response()),
+        Ok(o) => cors(o, Json(json!({
+            "ok": true, "app": "RustGet", "version": env!("CARGO_PKG_VERSION"),
+            "connections": c.m.settings().connections,
+            "download_dir": c.m.settings().download_dir,
+        })).into_response()),
+        Err(s) => s.into_response(),
+    }
+}
+
+async fn show(State(c): State<Ctx>, h: HeaderMap) -> Response {
+    match check(&h, c.port) {
+        Ok(o) => {
+            c.m.emit(Event::Show);
+            cors(o, Json(json!({"ok": true})).into_response())
+        }
         Err(s) => s.into_response(),
     }
 }

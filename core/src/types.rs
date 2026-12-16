@@ -154,6 +154,8 @@ pub enum Event {
     Clipboard { url: String },
     /// The browser extension asked for a download and it was added.
     Extension { url: String },
+    /// The browser extension asked to bring the window to the front.
+    Show,
     /// Install / update progress of helper tools (yt-dlp, ffmpeg).
     Tool { name: String, message: String, done: bool },
 }

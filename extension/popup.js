@@ -1,63 +1,82 @@
-const vi = (chrome.i18n.getUILanguage() || "").toLowerCase().startsWith("vi");
-const T = vi
-  ? { on: "Đã kết nối với ứng dụng RustGet", off: "Không thấy ứng dụng RustGet. Hãy mở ứng dụng.", intercept: "Tự động nhận tải xuống của trình duyệt", cookies: "Gửi cookie đăng nhập cho trang tải", min: "Bỏ qua tập tin nhỏ hơn (MB)", port: "Cổng", quality: "Chất lượng video", page: "Tải video của trang này", sent: "Đã gửi tới RustGet", fail: "Không gửi được", denied: "Chưa được cấp quyền cookie" }
-  : { on: "Connected to the RustGet app", off: "RustGet app not found. Please start it.", intercept: "Take over browser downloads", cookies: "Send login cookies to the downloader", min: "Ignore files smaller than (MB)", port: "Port", quality: "Video quality", page: "Download this page's video", sent: "Sent to RustGet", fail: "Could not send", denied: "Cookie permission not granted" };
-
 const $ = (id) => document.getElementById(id);
-$("l-intercept").textContent = T.intercept;
-$("l-cookies").textContent = T.cookies;
-$("l-min").textContent = T.min;
-$("l-port").textContent = T.port;
-$("l-quality").textContent = T.quality;
-$("page").textContent = T.page;
+for (const [id, k] of [["l-cap", "capture"], ["l-cap2", "captureSub"], ["l-media", "media"], ["l-none", "noMedia"], ["l-none2", "noMediaSub"],
+  ["l-links", "allLinks"], ["l-images", "allImages"], ["l-videos", "allVideos"], ["l-open", "open"], ["sub", "title"]]) $(id).textContent = tx(k);
+$("gear").title = tx("settings");
 
-async function refreshStatus() {
-  const ok = await appAlive();
-  $("dot").classList.toggle("on", ok);
-  $("status").textContent = ok ? T.on : T.off;
-  $("page").disabled = !ok;
+let tab = null, alive = false;
+const say = (m) => { $("msg").textContent = m; };
+
+async function mediaItems() {
+  const out = [];
+  const seen = new Set();
+  const push = (e) => { if (!seen.has(e.url)) { seen.add(e.url); out.push(e); } };
+  const key = "m" + tab.id;
+  ((await chrome.storage.session.get(key))[key] || []).forEach(push);
+  try {
+    const res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: pageCollect, args: ["videos"] });
+    res.flatMap((r) => r.result || []).forEach((v) => push({ url: v.url, label: v.label, ext: extOf(v.url), kind: kindFor(v.url) }));
+  } catch (_) {}
+  return out;
+}
+
+function render(items) {
+  $("n").textContent = items.length;
+  $("empty").hidden = items.length > 0;
+  $("list").hidden = items.length === 0;
+  const list = $("list");
+  list.textContent = "";
+  for (const it of items) {
+    const row = document.createElement("div");
+    row.className = "it";
+    const t = document.createElement("div");
+    t.className = "t";
+    const name = document.createElement("div");
+    name.textContent = lastSegment((() => { try { return new URL(it.url).pathname; } catch (_) { return it.url; } })()) || it.label || it.url;
+    const sub = document.createElement("div");
+    sub.className = "muted";
+    sub.textContent = (() => { try { return new URL(it.url).host; } catch (_) { return ""; } })() + (it.size ? ` · ${(it.size / 1048576).toFixed(1)} MB` : "");
+    t.append(name, sub);
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = it.ext || "media";
+    const b = document.createElement("button");
+    b.className = "primary";
+    b.textContent = "↓";
+    b.title = tx("download");
+    b.disabled = !alive;
+    b.onclick = async () => {
+      const res = await sendToApp({ url: it.url, referer: tab.url, kind: it.kind, quality: (await getCfg()).quality }).catch(() => null);
+      say(res && res.ok ? tx("sent") : (res && res.error) || tx("fail"));
+    };
+    row.append(t, tag, b);
+    list.appendChild(row);
+  }
 }
 
 (async function init() {
+  [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const cfg = await getCfg();
   $("intercept").checked = cfg.intercept;
-  $("cookies").checked = cfg.sendCookies;
-  $("min").value = cfg.minSizeMB;
-  $("port").value = cfg.port;
-  $("quality").value = cfg.quality;
-  await refreshStatus();
+  $("intercept").onchange = (e) => chrome.storage.sync.set({ intercept: e.target.checked });
+  const p = await ping();
+  alive = !!p;
+  $("badge").classList.toggle("on", alive);
+  $("badge").textContent = alive ? `${tx("connected")} · v${p.version}` : tx("offline");
+  if (!alive) say(tx("offlineMsg"));
+  if (tab && /^https?:/i.test(tab.url || "")) render(await mediaItems());
+  else render([]);
 
-  $("intercept").addEventListener("change", (e) => chrome.storage.sync.set({ intercept: e.target.checked }));
-  $("min").addEventListener("change", (e) => chrome.storage.sync.set({ minSizeMB: Math.max(0, Number(e.target.value) || 0) }));
-  $("quality").addEventListener("change", (e) => chrome.storage.sync.set({ quality: e.target.value }));
-  $("port").addEventListener("change", async (e) => {
-    await chrome.storage.sync.set({ port: Number(e.target.value) || DEFAULTS.port });
-    refreshStatus();
+  document.querySelectorAll(".grid button").forEach((b) => {
+    b.onclick = () => {
+      if (!tab) return;
+      chrome.tabs.create({ url: chrome.runtime.getURL(`collect.html?type=${b.dataset.t}&tab=${tab.id}`) });
+      window.close();
+    };
   });
-  $("cookies").addEventListener("change", async (e) => {
-    if (e.target.checked) {
-      // Must be requested from a user gesture, which this click is.
-      const granted = await chrome.permissions.request({
-        permissions: ["cookies"],
-        origins: ["https://*/*", "http://*/*"],
-      });
-      if (!granted) {
-        e.target.checked = false;
-        $("msg").textContent = T.denied;
-        return;
-      }
-    }
-    chrome.storage.sync.set({ sendCookies: e.target.checked });
-  });
-  $("page").addEventListener("click", async () => {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab || !/^https?:/i.test(tab.url || "")) return;
-    try {
-      const cfg2 = await getCfg();
-      const res = await sendToApp({ url: tab.url, kind: "media", quality: cfg2.quality });
-      $("msg").textContent = res && res.ok ? T.sent : (res && res.error) || T.fail;
-    } catch (_) {
-      $("msg").textContent = T.fail;
-    }
-  });
+  $("open").onclick = async () => {
+    if (!alive) return say(tx("offlineMsg"));
+    await api("/show", { method: "POST" }).catch(() => {});
+    window.close();
+  };
+  $("gear").onclick = () => { chrome.runtime.openOptionsPage(); window.close(); };
 })();
