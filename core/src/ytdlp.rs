@@ -54,44 +54,102 @@ pub fn bin_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("bin")
 }
 
-/// Settings override → app-managed copy → whatever is on PATH.
+/// Folders where a tool may live besides PATH: our own data folders (portable
+/// or installed, current or from another run), the exe's folder, and the places
+/// winget / scoop / chocolatey / package managers put things.
+fn search_dirs(data_dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = vec![bin_dir(data_dir)];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(d) = exe.parent() {
+            v.push(d.to_path_buf());
+            v.push(d.join("bin"));
+            v.push(d.join(crate::portable::DATA_FOLDER).join("bin"));
+        }
+    }
+    for base in [dirs::data_dir(), dirs::data_local_dir()].into_iter().flatten() {
+        v.push(base.join("dev.rustget.app").join("bin"));
+    }
+    if let Some(home) = dirs::home_dir() {
+        v.push(home.join("scoop").join("shims"));
+        v.push(home.join(".local").join("bin"));
+        v.push(home.join("bin"));
+        // Windows: the portable exe is often run from Downloads / Desktop.
+        for d in ["Downloads", "Desktop"] {
+            v.push(home.join(d).join(crate::portable::DATA_FOLDER).join("bin"));
+        }
+    }
+    if cfg!(windows) {
+        if let Some(l) = dirs::data_local_dir() {
+            let wg = l.join("Microsoft").join("WinGet");
+            v.push(wg.join("Links"));
+            // winget packages: Packages/<id>/  and  Packages/<id>/<build>/bin
+            if let Ok(rd) = std::fs::read_dir(wg.join("Packages")) {
+                for pkg in rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
+                    v.push(pkg.clone());
+                    if let Ok(rd2) = std::fs::read_dir(&pkg) {
+                        for sub in rd2.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
+                            v.push(sub.join("bin"));
+                            v.push(sub);
+                        }
+                    }
+                }
+            }
+        }
+        for d in [r"C:\ProgramData\chocolatey\bin", r"C:\ffmpeg\bin", r"C:\ffmpeg", r"C:\yt-dlp", r"C:\Program Files\ffmpeg\bin", r"C:\Program Files\yt-dlp"] {
+            v.push(PathBuf::from(d));
+        }
+    } else {
+        for d in ["/usr/local/bin", "/usr/bin", "/opt/homebrew/bin", "/snap/bin", "/opt/local/bin"] {
+            v.push(PathBuf::from(d));
+        }
+    }
+    v
+}
+
+fn find_in_dirs(file: &str, data_dir: &Path) -> Option<PathBuf> {
+    search_dirs(data_dir).into_iter().map(|d| d.join(file)).find(|p| p.is_file())
+}
+
+/// Settings override (if the file exists) → a copy found in the usual places → "yt-dlp" on PATH.
 pub fn ytdlp_path(s: &Settings, data_dir: &Path) -> PathBuf {
-    if let Some(p) = &s.ytdlp_path {
+    if let Some(p) = s.ytdlp_path.as_ref().filter(|p| p.is_file()) {
         return p.clone();
     }
-    let managed = bin_dir(data_dir).join(YTDLP_FILE);
-    if managed.exists() {
-        return managed;
-    }
-    PathBuf::from("yt-dlp")
+    find_in_dirs(YTDLP_FILE, data_dir).unwrap_or_else(|| PathBuf::from("yt-dlp"))
 }
 
 pub async fn ffmpeg_path(s: &Settings, data_dir: &Path) -> Option<PathBuf> {
-    if let Some(p) = &s.ffmpeg_path {
+    if let Some(p) = s.ffmpeg_path.as_ref().filter(|p| p.is_file()) {
         return Some(p.clone());
     }
-    let managed = bin_dir(data_dir).join(FFMPEG_FILE);
-    if managed.exists() {
-        return Some(managed);
+    if let Some(p) = find_in_dirs(FFMPEG_FILE, data_dir) {
+        return Some(p);
     }
     let mut c = Command::new("ffmpeg");
     c.arg("-version").stdout(Stdio::null()).stderr(Stdio::null());
     hide(&mut c);
-    match c.status().await {
-        Ok(st) if st.success() => Some(PathBuf::from("ffmpeg")),
+    match tokio::time::timeout(std::time::Duration::from_secs(20), c.status()).await {
+        Ok(Ok(st)) if st.success() => Some(PathBuf::from("ffmpeg")),
         _ => None,
     }
+}
+
+/// Human-readable place of a tool: its full path, or "PATH" for a bare command name.
+pub fn describe(p: &Path) -> String {
+    if p.components().count() > 1 { p.to_string_lossy().into_owned() } else { "PATH".into() }
 }
 
 pub async fn ytdlp_version(path: &Path) -> Option<String> {
     let mut c = Command::new(path);
     c.arg("--version").stdout(Stdio::piped()).stderr(Stdio::null());
     hide(&mut c);
-    let out = c.output().await.ok()?;
+    // A freshly unpacked standalone yt-dlp can take a while on its first start (antivirus scan).
+    let out = tokio::time::timeout(std::time::Duration::from_secs(40), c.output()).await.ok()?.ok()?;
     if !out.status.success() {
         return None;
     }
-    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if v.is_empty() { None } else { Some(v) }
 }
 
 fn ytdlp_release_url() -> &'static str {
@@ -607,5 +665,23 @@ mod tests {
         assert!(f.ends_with("Demo.mp4"));
         assert_eq!(prog.title.lock().unwrap().as_deref(), Some("Demo"));
         assert_eq!(prog.downloaded.load(Ordering::Relaxed), 100);
+    }
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::*;
+
+    #[test]
+    fn finds_tool_in_exe_data_folder_and_ignores_missing_override() {
+        let tmp = std::env::temp_dir().join(format!("rg-find-{}", std::process::id()));
+        let bin = bin_dir(&tmp);
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join(YTDLP_FILE), b"x").unwrap();
+        let mut s = Settings::default();
+        s.ytdlp_path = Some(tmp.join("gone").join("yt-dlp"));
+        assert_eq!(ytdlp_path(&s, &tmp), bin.join(YTDLP_FILE));
+        assert_eq!(describe(Path::new("yt-dlp")), "PATH");
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

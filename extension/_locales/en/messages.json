@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "RustGet Integration"
+  },
+  "extDesc": {
+    "message": "Send downloads and videos from your browser to the RustGet desktop app (multi-connection, resumable)."
+  }
+}

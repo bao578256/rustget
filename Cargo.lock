@@ -3935,7 +3935,7 @@ dependencies = [
 
 [[package]]
 name = "rustget"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64 0.22.1",
  "rustget-core",
@@ -3951,13 +3951,14 @@ dependencies = [
 
 [[package]]
 name = "rustget-core"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "anyhow",
  "arboard",
  "axum",
  "dirs 6.0.0",
  "futures-util",
+ "libc",
  "librqbit",
  "log",
  "percent-encoding",
@@ -3969,6 +3970,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "url",
+ "windows-sys 0.52.0",
  "zip",
 ]
 

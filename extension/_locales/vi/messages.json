@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "Tích hợp RustGet"
+  },
+  "extDesc": {
+    "message": "Chuyển tải xuống và video từ trình duyệt sang ứng dụng RustGet (đa luồng, tải tiếp được)."
+  }
+}

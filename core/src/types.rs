@@ -43,6 +43,9 @@ pub struct TaskInfo {
     pub error: Option<String>,
     pub file: Option<PathBuf>,
     pub created_at: u64,
+    /// Optional note typed in the "Download file" dialog.
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 /// What the UI / extension / clipboard hands over when it wants a download.
@@ -74,6 +77,12 @@ pub struct AddRequest {
     /// Download again even if the same link was already downloaded.
     #[serde(default)]
     pub redownload: bool,
+    /// Free-text note shown in the list.
+    #[serde(default)]
+    pub note: Option<String>,
+    /// Do not add: show the "Download file" dialog in the app first (browser extension).
+    #[serde(default)]
+    pub ask: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -108,6 +117,14 @@ pub struct Settings {
     pub layout: String,
     /// Look for a newer release when the app starts.
     pub auto_update_check: bool,
+    /// Show the "Download file" dialog before a single link is downloaded.
+    pub confirm_dialog: bool,
+    /// Show the "Download complete" dialog when the last running download finishes.
+    pub done_dialog: bool,
+    /// Folder remembered per category (video, music, …).
+    pub category_dirs: std::collections::BTreeMap<String, PathBuf>,
+    /// Recently used save folders, newest first.
+    pub recent_dirs: Vec<PathBuf>,
 }
 
 impl Default for Settings {
@@ -135,6 +152,10 @@ impl Default for Settings {
             welcomed: false,
             layout: "omniget".into(),
             auto_update_check: true,
+            confirm_dialog: true,
+            done_dialog: true,
+            category_dirs: Default::default(),
+            recent_dirs: Vec::new(),
         }
     }
 }
@@ -152,6 +173,8 @@ pub enum Event {
     Removed { id: TaskId },
     /// A link was found on the clipboard (when auto-download is off).
     Clipboard { url: String },
+    /// The browser extension wants the "Download file" dialog for this request.
+    Ask { req: AddRequest },
     /// The browser extension asked for a download and it was added.
     Extension { url: String },
     /// The browser extension asked to bring the window to the front.

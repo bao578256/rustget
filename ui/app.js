@@ -22,6 +22,7 @@ const P = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const ICONS = {
   grid: P('<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>'),
   clock: P('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  copy: P('<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>'),
   check: P('<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.7-5"/>'),
   video: P('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m10.5 9.5 4 2.5-4 2.5z"/>'),
   music: P('<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>'),
@@ -452,6 +453,8 @@ function closeSettings() {
 function openSettings(pane) {
   if (isOmni()) { setView(pane === "about" ? "about" : "settings"); if (pane && pane !== "about") setPane(pane); return; }
   loadSettingsForm();
+  initFileDialog();
+  initDoneDialog();
   setPane(pane || "general");
   openDlg("dlg-settings");
   refreshTools();
@@ -470,37 +473,176 @@ function isPlaylistUrl(u) {
     return x.searchParams.has("list") && (x.pathname === "/playlist" || !x.searchParams.has("v"));
   } catch { return false; }
 }
-async function addUrls(txt, quality, conns) {
+// Add one request; a link that was already downloaded offers "download again".
+async function addReq(req) {
+  try {
+    await invoke("add_task", { req });
+    return true;
+  } catch (e) {
+    const m = String(e);
+    if (m.startsWith("DONE|")) {
+      toast(`${t("already_done")}: ${m.slice(5)}`, {
+        ttl: 9000,
+        actions: [{ label: t("download_again"), fn: () => invoke("add_task", { req: { ...req, redownload: true } }).catch((x) => toast(String(x))) }, { label: t("clip_ignore") }],
+      });
+    } else {
+      toast(m);
+    }
+    return false;
+  }
+}
+async function addUrls(txt, quality, conns, opts = {}) {
   const lines = urlLines(txt);
   const ok = lines.filter((l) => /^(https?:\/\/|magnet:\?)/i.test(l));
   if (!ok.length) { toast(t("bad_url")); return false; }
   const lists = ok.filter(isPlaylistUrl);
   const singles = ok.filter((u) => !isPlaylistUrl(u));
-  let added = 0;
   const q = quality || "best";
   const c = conns || settings.connections;
-  for (const url of singles) {
-    try {
-      await invoke("add_task", { req: { url, quality: q, connections: c } });
-      added++;
-    } catch (e) {
-      const m = String(e);
-      if (m.startsWith("DONE|")) {
-        // Already downloaded: do not fetch it again unless the user insists.
-        toast(`${t("already_done")}: ${m.slice(5)}`, {
-          ttl: 9000,
-          actions: [{ label: t("download_again"), fn: () => invoke("add_task", { req: { url, quality: q, connections: c, redownload: true } }).catch((x) => toast(String(x))) }, { label: t("clip_ignore") }],
-        });
-      } else {
-        toast(m);
-      }
-    }
+  // One plain file link → "Download file" dialog (folder, category, note).
+  if (!opts.noAsk && settings.confirm_dialog !== false && singles.length === 1 && !lists.length && /^https?:/i.test(singles[0])) {
+    if (await askFile({ url: singles[0], quality: q, connections: c })) return true;
   }
+  let added = 0;
+  for (const url of singles) if (await addReq({ url, quality: q, connections: c })) added++;
   if (added) {
     toast(`${t("added")}${added > 1 ? ` (${added})` : ""}`, { ttl: 3500, actions: isOmni() && curView !== "downloads" ? [{ label: t("view_downloads"), fn: () => setView("downloads") }] : [] });
   }
   if (lists.length) openPlaylist(lists[0], quality, conns);
   return true;
+}
+
+// ---------- "Download file" dialog ----------
+const FCATS = ["video", "music", "docs", "programs", "archives", "images", "other"];
+const FFOLDER = { video: "Video", music: "Music", docs: "Documents", programs: "Programs", archives: "Compressed", images: "Images", other: "Other" };
+let fd = null; // { req, info, dirTouched }
+const joinPath = (base, name) => String(base).replace(/[\\/]+$/, "") + (String(base).includes("\\") ? "\\" : "/") + name;
+const stemOf = (n) => String(n || "download").replace(/\.[^.]*$/, "") || "download";
+function catDir(cat) { return (settings.category_dirs && settings.category_dirs[cat]) || joinPath(settings.download_dir, FFOLDER[cat]); }
+
+/** Probe the link and open the dialog. Returns false when the link is not a plain file (caller adds it directly). */
+async function askFile(req) {
+  let info = null;
+  try { info = await invoke("probe_url", { url: req.url, referer: req.referer || null }); } catch (_) { info = { kind: "http", name: "", size: null, resumable: false, mime: null, host: "", probe_failed: true }; }
+  if (info.kind !== "http") return false;
+  openFileDialog(req, info);
+  return true;
+}
+function openFileDialog(req, info) {
+  fd = { req, info, dirTouched: false };
+  const name = req.filename || info.name || (() => { try { return decodeURIComponent(new URL(req.url).pathname.split("/").pop()) || ""; } catch (_) { return ""; } })() || t("fd_unknown");
+  fd.name = name;
+  $("#fd-url").value = req.url;
+  $("#fd-name").textContent = name;
+  $("#fd-size").textContent = info.size ? fmtBytes(info.size) : "—";
+  const chips = $("#fd-chips");
+  chips.textContent = "";
+  const chip = (txt, cls) => { const s = document.createElement("span"); s.textContent = txt; if (cls) s.className = cls; chips.appendChild(s); };
+  if (!info.probe_failed) chip(info.resumable ? "✓ " + t("fd_resumable") : t("fd_not_resumable"), info.resumable ? "ok" : "");
+  if (info.mime) chip(info.mime);
+  if (info.host) chip(info.host);
+  const sel = $("#fd-cat");
+  sel.textContent = "";
+  for (const c of FCATS) { const o = document.createElement("option"); o.value = c; o.textContent = t("cat_" + c); sel.appendChild(o); }
+  sel.value = EXT_MAP.get(extOf(name)) || EXT_MAP.get(extOf(req.url)) || "other";
+  $("#fd-note").value = req.note || "";
+  $("#fd-own").checked = false;
+  $("#fd-remember").checked = false;
+  $("#fd-hist-list").hidden = true;
+  applyFdCat(true);
+  openDlg("dlg-file");
+}
+function applyFdCat(force) {
+  if (!fd) return;
+  const cat = $("#fd-cat").value;
+  $("#fd-remember-l").textContent = `${t("fd_remember")} ${t("cat_" + cat)}`;
+  if (force || !fd.dirTouched) $("#fd-dir").value = (fd.req.dir && force && fd.req.dir) || catDir(cat);
+  refreshFree();
+}
+async function refreshFree() {
+  const dir = $("#fd-dir").value.trim();
+  $("#fd-free").textContent = "";
+  if (!dir) return;
+  const n = await invoke("free_space", { dir }).catch(() => null);
+  if (n != null && $("#fd-dir").value.trim() === dir) $("#fd-free").textContent = `${fmtBytes(n)} ${t("fd_free")}`;
+}
+async function startFileDownload(later) {
+  if (!fd) return;
+  let dir = $("#fd-dir").value.trim() || settings.download_dir;
+  const cat = $("#fd-cat").value;
+  if ($("#fd-own").checked) dir = joinPath(dir, stemOf(fd.name).replace(/[<>:"/\\|?*]+/g, "_"));
+  const base = $("#fd-dir").value.trim() || settings.download_dir;
+  const req = { ...fd.req, ask: false, dir, filename: fd.req.filename || fd.info.name || undefined, note: $("#fd-note").value.trim() || undefined, paused: !!later };
+  if (!(await addReq(req))) return;
+  invoke("remember_dir", { category: $("#fd-remember").checked ? cat : null, dir: base }).catch(() => {});
+  settings.recent_dirs = [base, ...(settings.recent_dirs || []).filter((d) => d !== base)].slice(0, 8);
+  if ($("#fd-remember").checked) settings.category_dirs = { ...(settings.category_dirs || {}), [cat]: base };
+  $("#dlg-file").hidden = true;
+  toast(`${t("added")}${later ? " ⏸" : ""}`, { ttl: 3000 });
+  fd = null;
+}
+function initFileDialog() {
+  $("#fd-cat").addEventListener("change", () => applyFdCat(false));
+  $("#fd-dir").addEventListener("input", () => { if (fd) fd.dirTouched = true; refreshFree(); });
+  $("#fd-browse").addEventListener("click", async () => {
+    const d = await invoke("pick_folder").catch(() => null);
+    if (d) { $("#fd-dir").value = d; if (fd) fd.dirTouched = true; refreshFree(); }
+  });
+  $("#fd-copy").addEventListener("click", () => navigator.clipboard && navigator.clipboard.writeText($("#fd-url").value).then(() => toast(t("copied") || "OK", { ttl: 1500 })).catch(() => {}));
+  $("#fd-hist").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const box = $("#fd-hist-list");
+    box.textContent = "";
+    for (const d of settings.recent_dirs || []) {
+      const b = document.createElement("button");
+      b.textContent = d;
+      b.title = d;
+      b.onclick = () => { $("#fd-dir").value = d; if (fd) fd.dirTouched = true; box.hidden = true; refreshFree(); };
+      box.appendChild(b);
+    }
+    box.hidden = box.hidden ? !box.children.length : true;
+  });
+  document.addEventListener("click", () => { $("#fd-hist-list").hidden = true; });
+  $("#fd-go").addEventListener("click", () => startFileDownload(false));
+  $("#fd-later").addEventListener("click", () => startFileDownload(true));
+}
+
+// ---------- "Download complete" dialog ----------
+const startedAt = new Map();
+let ddTask = null;
+function maybeShowDone(prev, info) {
+  if (settings.done_dialog === false) return;
+  if (!prev || prev.status === "done" || info.status !== "done" || !info.file) return;
+  // Only for the last running download, so a batch does not open dozens of dialogs.
+  for (const x of tasks.values()) if (x.id !== info.id && (x.status === "running" || x.status === "queued")) return;
+  ddTask = info;
+  const secs = Math.max(1, Math.round((Date.now() - (startedAt.get(info.id) || Date.now() - 1000)) / 1000));
+  const size = info.total || info.downloaded || 0;
+  const name = String(info.file).split(/[\\/]/).pop();
+  $("#dd-name").textContent = name;
+  $("#dd-sub").textContent = `${fmtBytes(size)} · ${t("dd_finished_in")} ${secs}s · ${t("dd_average")} ${fmtBytes(size / secs)}/s`;
+  $("#dd-path").textContent = String(info.file);
+  $("#dd-extract").hidden = !/\.zip$/i.test(name);
+  $("#dd-never").checked = false;
+  openDlg("dlg-done");
+}
+function closeDone() {
+  if ($("#dd-never").checked && settings.done_dialog !== false) {
+    settings.done_dialog = false;
+    invoke("save_settings", { settings }).catch(() => {});
+    $("#s-done") && ($("#s-done").checked = false);
+  }
+  $("#dlg-done").hidden = true;
+}
+function initDoneDialog() {
+  $("#dlg-done [data-close]").addEventListener("click", closeDone);
+  $("#dd-open").addEventListener("click", () => { if (ddTask) invoke("open_task", { id: ddTask.id }).catch((e) => toast(String(e))); closeDone(); });
+  $("#dd-folder").addEventListener("click", () => { if (ddTask) invoke("reveal_task", { id: ddTask.id }).catch((e) => toast(String(e))); closeDone(); });
+  $("#dd-copy").addEventListener("click", () => navigator.clipboard && navigator.clipboard.writeText($("#dd-path").textContent).catch(() => {}));
+  $("#dd-extract").addEventListener("click", async () => {
+    if (!ddTask) return;
+    try { toast(`${t("dd_extracted")} ${await invoke("extract_task", { id: ddTask.id })}`, { ttl: 6000 }); } catch (e) { toast(String(e), { ttl: 6000 }); }
+  });
 }
 
 // ---------- playlist picker ----------
@@ -569,7 +711,7 @@ async function plDownload() {
 async function addFromDialog() {
   if (await addUrls($("#url").value, $("#quality").value, Number($("#conns").value))) {
     $("#url").value = "";
-    closeDlgs();
+    $("#dlg-add").hidden = true;
   }
 }
 
@@ -667,6 +809,8 @@ function loadSettingsForm() {
   $("#s-clip").checked = settings.clipboard_watch;
   $("#s-autoupd").checked = settings.auto_update_check !== false;
   $("#s-clip-auto").checked = settings.clipboard_auto;
+  $("#s-confirm").checked = settings.confirm_dialog !== false;
+  $("#s-done").checked = settings.done_dialog !== false;
   $("#s-bridge").checked = settings.bridge_enabled;
   $("#s-port").value = settings.bridge_port;
   fillConns($("#conns"), settings.connections);
@@ -692,6 +836,8 @@ async function saveSettings() {
     proxy: $("#s-proxy").value.trim() || null,
     clipboard_watch: $("#s-clip").checked,
     clipboard_auto: $("#s-clip-auto").checked,
+    confirm_dialog: $("#s-confirm").checked,
+    done_dialog: $("#s-done").checked,
     bridge_enabled: $("#s-bridge").checked,
     bridge_port: Number($("#s-port").value) || settings.bridge_port,
     accent: ap.accent.toLowerCase(), theme: ap.theme, layout: ap.layout, background: ap.background,
@@ -715,7 +861,9 @@ async function refreshTools() {
   try {
     const s = await invoke("tools_status");
     $("#t-ytdlp").textContent = s.ytdlp ? `${t("installed")} (${s.ytdlp})` : t("missing");
+    $("#t-ytdlp").title = s.ytdlp ? s.ytdlp_path || "" : "";
     $("#t-ffmpeg").textContent = s.ffmpeg ? t("installed") : t("missing");
+    $("#t-ffmpeg").title = s.ffmpeg ? s.ffmpeg_path || "" : "";
     $("#t-torrent").textContent = s.torrent ? t("torrent_on") : t("torrent_off");
     $("#about-ver").textContent = "v" + s.version;
   } catch (_) {}
@@ -897,13 +1045,21 @@ function wireWelcome() {
 // ---------- events from the core ----------
 function handleEvent(ev) {
   switch (ev.type) {
-    case "task": { const { type, ...info } = ev; upsert(info); break; }
+    case "task": {
+      const { type, ...info } = ev;
+      const prev = tasks.get(info.id);
+      if (info.status === "running" && !startedAt.has(info.id)) startedAt.set(info.id, Date.now());
+      upsert(info);
+      maybeShowDone(prev, info);
+      break;
+    }
+    case "ask": askFile(ev.req).then((shown) => { if (!shown) addReq(ev.req); }); break;
     case "removed": removeTask(ev.id); break;
     case "clipboard":
       toast(t("clip_found"), {
         url: ev.url, ttl: 12000,
         actions: [
-          { label: t("clip_dl"), primary: true, fn: () => addUrls(ev.url, $("#quality").value) },
+          { label: t("clip_dl"), primary: true, fn: () => addUrls(ev.url, $("#quality").value, 0, { noAsk: true }) },
           { label: t("clip_ignore") },
         ],
       });
@@ -927,6 +1083,8 @@ async function init() {
   applied = appearanceOf(settings);
   await applyAppearance(settings);
   loadSettingsForm();
+  initFileDialog();
+  initDoneDialog();
   refreshStatus();
   applyLang();
 

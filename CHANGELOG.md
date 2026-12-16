@@ -2,6 +2,16 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/). Mục mới nhất ở trên cùng; workflow phát hành chèn mục khớp với phiên bản vào mô tả Release.
 
+## [0.3.4] - 2026-12-16
+
+### Thêm mới
+- Hộp thoại "Tải tập tin" trước khi tải: thông tin file (tên, dung lượng, hỗ trợ tải tiếp, MIME, ổ trống), chọn thư mục + thư mục gần đây, danh mục (nhớ thư mục theo danh mục), thư mục riêng, ghi chú, "Tải sau". Mở khi dán một link file hoặc khi extension bắt tải.
+- Hộp thoại "Tải xong": dung lượng, thời gian, tốc độ trung bình, đường dẫn, Mở / Mở thư mục / Sao chép đường dẫn / Giải nén .zip, "Không hiện lại". Cả hai hộp thoại bật/tắt được trong Cài đặt.
+- Extension hiển thị tiếng Việt mặc định (có mục chọn ngôn ngữ), tên và mô tả tiếng Việt.
+
+### Sửa lỗi
+- Báo "chưa cài" yt-dlp/FFmpeg dù đã cài: tìm thêm ở thư mục cạnh exe, AppData, winget/scoop/chocolatey…; hiện đường dẫn tìm thấy trong Cài đặt; chờ lâu hơn khi yt-dlp khởi động chậm.
+
 ## [0.3.3] - 2026-12-16
 
 ### Thêm mới

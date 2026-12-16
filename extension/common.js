@@ -12,6 +12,7 @@ const DEFAULT_MIMES = [
 const DEFAULTS = {
   port: 17893,
   intercept: true,      // hand matching browser downloads to RustGet
+  askDialog: true,      // open RustGet's "Download file" dialog (folder, category, note) first
   floatBtn: true,       // "Download" button on videos
   smallBtn: false,      // round icon only
   bypassKey: "Alt",     // hold while clicking a link to let the browser download it
@@ -20,6 +21,7 @@ const DEFAULTS = {
   minSizeKB: 0,         // ignore known sizes below this
   sendCookies: false,   // forward login cookies (needs optional permission)
   quality: "best",
+  lang: "vi",           // vi | en
 };
 
 async function getCfg() {
@@ -136,7 +138,9 @@ function pageCollect(type) {
 }
 
 // ---- tiny i18n ---------------------------------------------------------------
-const VI = (chrome.i18n.getUILanguage() || "").toLowerCase().startsWith("vi");
+// Language: Vietnamese unless the user picked English in the options page.
+let VI = true;
+const langReady = chrome.storage.sync.get("lang").then(({ lang }) => { VI = lang !== "en"; }).catch(() => {});
 const TX = {
   title: ["Trình quản lý tải xuống", "Download manager"],
   connected: ["Đã kết nối", "Connected"],

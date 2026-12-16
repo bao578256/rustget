@@ -109,6 +109,11 @@ async fn add(State(c): State<Ctx>, h: HeaderMap, Json(mut req): Json<AddRequest>
     };
     // The browser already dropped its own copy, so never refuse as "already downloaded".
     req.redownload = true;
+    if req.ask && c.m.settings().confirm_dialog {
+        // Let the user pick folder / name in the app first.
+        c.m.emit(Event::Ask { req });
+        return cors(origin, Json(json!({"ok": true, "asked": true})).into_response());
+    }
     let url = req.url.clone();
     let body = match c.m.add(req) {
         Ok(id) => {

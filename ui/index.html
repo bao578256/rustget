@@ -195,6 +195,10 @@
                 <input id="s-clip" type="checkbox" class="switch"></label>
               <label class="srow"><div><b data-i18n="s_clip_auto">Tự động tải khi sao chép liên kết</b><small data-i18n="s_clip_auto_help">Không hỏi lại.</small></div>
                 <input id="s-clip-auto" type="checkbox" class="switch"></label>
+              <label class="srow"><div><b data-i18n="s_confirm">Hỏi trước khi tải tập tin</b><small data-i18n="s_confirm_help">Hiện hộp thoại chọn thư mục, danh mục và ghi chú.</small></div>
+                <input id="s-confirm" type="checkbox" class="switch"></label>
+              <label class="srow"><div><b data-i18n="s_done">Hộp thoại khi tải xong</b><small data-i18n="s_done_help">Hiện khi tải xong tập tin cuối cùng.</small></div>
+                <input id="s-done" type="checkbox" class="switch"></label>
             </div>
           </section>
 
@@ -302,6 +306,48 @@
         </div>
       </div>
       <footer class="m-foot"><button class="ghost" data-close data-i18n="cancel">Hủy</button><button id="pl-go" class="primary" disabled data-i18n="download">Tải xuống</button></footer>
+    </div>
+  </div>
+
+  <div id="dlg-file" class="overlay" hidden>
+    <div class="modal fdlg" role="dialog" aria-modal="true">
+      <header class="m-head"><h2 data-i18n="fd_title">Tải tập tin</h2><button class="icon-btn" data-close><i data-ic="x"></i></button></header>
+      <div class="m-body">
+        <div class="field"><span data-i18n="fd_address">Địa chỉ</span>
+          <div class="row-in"><input id="fd-url" type="text" readonly><button id="fd-copy" class="icon-btn" data-i18n-title="fd_copy" title="Sao chép"><i data-ic="copy"></i></button></div></div>
+        <div class="fd-card">
+          <div class="fd-ico"><i data-ic="file"></i></div>
+          <div class="fd-meta"><div class="fd-name" id="fd-name"></div><div class="fd-chips" id="fd-chips"></div></div>
+          <div class="fd-size"><b id="fd-size"></b><small id="fd-free"></small></div>
+        </div>
+        <div class="two">
+          <div class="field dirf"><span data-i18n="fd_saveto">Lưu vào</span>
+            <div class="row-in"><input id="fd-dir" type="text"><button id="fd-browse" class="ghost" data-i18n="browse">Chọn…</button>
+              <div class="hist-wrap"><button id="fd-hist" class="icon-btn" data-i18n-title="fd_recent" title="Gần đây"><i data-ic="clock"></i></button><div id="fd-hist-list" class="hist-list" hidden></div></div></div></div>
+          <label class="field"><span data-i18n="fd_category">Danh mục</span><select id="fd-cat"></select></label>
+        </div>
+        <div class="fd-checks">
+          <label><input type="checkbox" id="fd-remember"><span id="fd-remember-l"></span></label>
+          <label><input type="checkbox" id="fd-own"><span data-i18n="fd_own">Đặt vào thư mục riêng</span></label>
+        </div>
+        <label class="field"><span data-i18n="fd_note">Ghi chú</span><textarea id="fd-note" rows="2" data-i18n-ph="fd_note_ph" placeholder="Ghi chú hiển thị trong danh sách (không bắt buộc)"></textarea></label>
+      </div>
+      <footer class="m-foot"><button id="fd-later" class="ghost" data-i18n="fd_later">Tải sau</button><span class="grow"></span><button class="ghost" data-close data-i18n="cancel">Hủy</button><button id="fd-go" class="primary" data-i18n="fd_start">Bắt đầu tải</button></footer>
+    </div>
+  </div>
+
+  <div id="dlg-done" class="overlay" hidden>
+    <div class="modal fdlg done" role="dialog" aria-modal="true">
+      <header class="m-head"><h2 data-i18n="dd_title">Tải xong</h2><button class="icon-btn" data-close><i data-ic="x"></i></button></header>
+      <div class="m-body">
+        <div class="dd-top"><div class="dd-ring"><i data-ic="check"></i></div><div><div class="dd-name" id="dd-name"></div><div class="muted" id="dd-sub"></div></div></div>
+        <div class="dd-path"><i data-ic="file"></i><span id="dd-path"></span></div>
+        <button id="dd-extract" class="link-btn" hidden><i data-ic="archive"></i><span data-i18n="dd_extract">Giải nén tại đây</span></button>
+      </div>
+      <footer class="m-foot"><label class="dd-never"><input type="checkbox" id="dd-never"><span data-i18n="dd_never">Không hiện lại</span></label><span class="grow"></span>
+        <button id="dd-copy" class="icon-btn" data-i18n-title="dd_copy_path" title="Sao chép đường dẫn"><i data-ic="copy"></i></button>
+        <button id="dd-folder" class="ghost"><i data-ic="folder"></i> <span data-i18n="open_folder">Mở thư mục</span></button>
+        <button id="dd-open" class="primary" data-i18n="open">Mở</button></footer>
     </div>
   </div>
 

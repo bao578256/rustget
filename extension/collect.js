@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+langReady.then(() => {
 const q = new URLSearchParams(location.search);
 const type = q.get("type") || "links";
 const tabId = Number(q.get("tab"));
@@ -92,3 +93,4 @@ function render() {
   };
   render();
 })();
+});

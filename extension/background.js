@@ -32,7 +32,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
     await chrome.downloads.cancel(item.id).catch(() => {});
     await chrome.downloads.erase({ id: item.id }).catch(() => {});
 
-    const res = await sendToApp({ url, referer: item.referrer || undefined, filename: lastSegment(item.filename) || undefined, kind: "http" });
+    const res = await sendToApp({ url, referer: item.referrer || undefined, filename: lastSegment(item.filename) || undefined, kind: "http", ask: !!cfg.askDialog });
     flash(res && res.ok ? "✓" : "!", res && res.ok ? "#16a34a" : "#dc2626");
   } catch (e) {
     console.warn("RustGet intercept failed", e);

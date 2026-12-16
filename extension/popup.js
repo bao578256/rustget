@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+langReady.then(() => {
 for (const [id, k] of [["l-cap", "capture"], ["l-cap2", "captureSub"], ["l-media", "media"], ["l-none", "noMedia"], ["l-none2", "noMediaSub"],
   ["l-links", "allLinks"], ["l-images", "allImages"], ["l-videos", "allVideos"], ["l-open", "open"], ["sub", "title"]]) $(id).textContent = tx(k);
 $("gear").title = tx("settings");
@@ -80,3 +81,4 @@ function render(items) {
   };
   $("gear").onclick = () => { chrome.runtime.openOptionsPage(); window.close(); };
 })();
+});

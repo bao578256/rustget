@@ -1,10 +1,13 @@
 const $ = (id) => document.getElementById(id);
+langReady.then(() => {
 const S = (vi, en) => (VI ? vi : en);
 const text = {
   h: [S("Tích hợp trình duyệt RustGet", "RustGet browser integration")],
   sub: [S("Các tùy chọn lưu trong trình duyệt; kết nối với ứng dụng RustGet qua cổng cục bộ.", "Options are stored in the browser; the RustGet app is reached over a local port.")],
   sync: [S("Đồng bộ từ RustGet", "Sync from RustGet")],
+  "t-lang": [S("Ngôn ngữ", "Language")],
   "t-int": [S("Bắt tải xuống", "Capture downloads")], "d-int": [S("Chuyển các tải xuống phù hợp của trình duyệt sang RustGet.", "Hand matching browser downloads to RustGet.")],
+  "t-ask": [S("Hỏi trong RustGet trước khi tải", "Ask in RustGet before downloading")], "d-ask": [S("Mở hộp thoại chọn thư mục, danh mục và ghi chú.", "Opens the dialog for folder, category and note.")],
   "t-float": [S("Hiện nút “Tải xuống” trên video", "Show “Download” button on videos")], "d-float": [S("Nút nổi xuất hiện khi rê chuột lên video.", "A floating button appears when you hover a video.")],
   "t-small": [S("Nút nhỏ", "Small button")], "d-small": [S("Chỉ hiện biểu tượng tròn để che ít video hơn.", "Just a round icon, to cover less of the video.")],
   "t-key": [S("Phím bỏ qua", "Bypass key")], "d-key": [S("Giữ phím này khi bấm liên kết để trình duyệt tự tải.", "Hold this key while clicking a link to let the browser download it.")],
@@ -17,8 +20,8 @@ const text = {
 };
 for (const [id, [v]] of Object.entries(text)) $(id).textContent = v;
 
-const FIELDS = ["intercept", "floatBtn", "smallBtn", "sendCookies"];
-const VALUES = ["bypassKey", "exts", "mimes", "minSizeKB", "quality", "port"];
+const FIELDS = ["intercept", "askDialog", "floatBtn", "smallBtn", "sendCookies"];
+const VALUES = ["lang", "bypassKey", "exts", "mimes", "minSizeKB", "quality", "port"];
 let saveT = 0;
 
 function fill(cfg) {
@@ -49,7 +52,7 @@ function save(k, v) {
     if (k === "minSizeKB") v = Math.max(0, Number(v) || 0);
     if (k === "port") v = Number(v) || DEFAULTS.port;
     clearTimeout(saveT);
-    saveT = setTimeout(() => { save(k, v); if (k === "port") refresh(); }, 300);
+    saveT = setTimeout(() => { save(k, v); if (k === "port") refresh(); if (k === "lang") setTimeout(() => location.reload(), 150); }, 300);
   }));
   $("sync").onclick = refresh;
   $("reset").onclick = async () => {
@@ -58,3 +61,4 @@ function save(k, v) {
     refresh();
   };
 })();
+});

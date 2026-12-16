@@ -235,3 +235,96 @@ mod tests {
         assert_eq!(unique_path(d.path(), "b.txt"), d.path().join("b.txt"));
     }
 }
+
+/// Free bytes on the volume that holds `dir` (or its nearest existing parent).
+pub fn free_space(dir: &Path) -> Option<u64> {
+    let mut p = dir.to_path_buf();
+    while !p.exists() {
+        if !p.pop() {
+            return None;
+        }
+    }
+    free_space_impl(&p)
+}
+
+#[cfg(unix)]
+fn free_space_impl(p: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
+        return None;
+    }
+    Some((st.f_bavail as u64).saturating_mul(st.f_frsize as u64))
+}
+
+#[cfg(windows)]
+fn free_space_impl(p: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = p.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
+    let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, &mut total, &mut free) };
+    if ok != 0 { Some(avail) } else { None }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn free_space_impl(_p: &Path) -> Option<u64> {
+    None
+}
+
+/// Unpack a .zip into `<folder of the zip>/<zip name without extension>` and return that folder.
+pub fn extract_zip(file: &Path) -> Result<PathBuf, String> {
+    let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "extracted".into());
+    let out = file.parent().unwrap_or_else(|| Path::new(".")).join(stem);
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let f = std::fs::File::open(file).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
+        // enclosed_name() rejects "../" and absolute paths (zip-slip).
+        let Some(rel) = entry.enclosed_name() else { continue };
+        let dest = out.join(rel);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
+        } else {
+            if let Some(d) = dest.parent() {
+                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            }
+            let mut w = std::fs::File::create(&dest).map_err(|e| e.to_string())?;
+            std::io::copy(&mut entry, &mut w).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod dialog_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn free_space_reports_something_for_missing_subfolder() {
+        let p = std::env::temp_dir().join("rg-does-not-exist-xyz").join("sub");
+        assert!(free_space(&p).unwrap_or(0) > 0);
+    }
+
+    #[test]
+    fn extract_zip_unpacks_and_skips_escaping_paths() {
+        let dir = std::env::temp_dir().join(format!("rg-zip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let zp = dir.join("pack.zip");
+        {
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&zp).unwrap());
+            let o = zip::write::SimpleFileOptions::default();
+            w.start_file("a/b.txt", o).unwrap();
+            w.write_all(b"hi").unwrap();
+            w.start_file("../evil.txt", o).unwrap();
+            w.write_all(b"no").unwrap();
+            w.finish().unwrap();
+        }
+        let out = extract_zip(&zp).unwrap();
+        assert_eq!(std::fs::read_to_string(out.join("a/b.txt")).unwrap(), "hi");
+        assert!(!dir.join("evil.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

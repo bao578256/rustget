@@ -1,22 +1,54 @@
 {
   "manifest_version": 3,
-  "name": "RustGet Integration",
+  "name": "__MSG_extName__",
   "short_name": "RustGet",
-  "version": "0.3.3",
-  "description": "Send downloads and videos from your browser to the RustGet desktop app (multi-connection, resumable).",
+  "version": "0.3.4",
+  "description": "__MSG_extDesc__",
   "minimum_chrome_version": "110",
-  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
-  "permissions": ["downloads", "contextMenus", "storage", "webRequest", "scripting", "tabs"],
-  "host_permissions": ["<all_urls>"],
-  "optional_permissions": ["cookies"],
-  "background": { "service_worker": "background.js" },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "storage",
+    "webRequest",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "optional_permissions": [
+    "cookies"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
-    { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "all_frames": true, "run_at": "document_idle" }
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
   ],
   "options_page": "options.html",
   "action": {
-    "default_title": "RustGet",
+    "default_title": "__MSG_extName__",
     "default_popup": "popup.html",
-    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" }
-  }
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "default_locale": "en"
 }

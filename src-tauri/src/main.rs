@@ -269,6 +269,31 @@ fn task_path(m: &Manager, id: TaskId) -> Option<(TaskInfo, std::path::PathBuf)> 
 }
 
 #[tauri::command]
+async fn probe_url(m: M<'_>, url: String, referer: Option<String>) -> Result<rustget_core::probe::ProbeInfo, String> {
+    m.probe(&url, referer).await
+}
+
+#[tauri::command]
+fn free_space(dir: String) -> Option<u64> {
+    rustget_core::util::free_space(std::path::Path::new(&dir))
+}
+
+#[tauri::command]
+fn remember_dir(m: M, category: Option<String>, dir: String) {
+    m.remember_dir(category, std::path::PathBuf::from(dir));
+}
+
+#[tauri::command]
+fn extract_task(m: M, id: TaskId) -> Result<String, String> {
+    let (t, _) = task_path(&m, id).ok_or("không tìm thấy tác vụ")?;
+    let f = t.file.filter(|f| f.is_file()).ok_or("chưa có tập tin")?;
+    if !f.extension().map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false) {
+        return Err("Hiện chỉ giải nén được tập tin .zip".into());
+    }
+    rustget_core::util::extract_zip(&f).map(|p| p.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 fn open_task(app: AppHandle, m: M, id: TaskId) -> Result<(), String> {
     let (_, p) = task_path(&m, id).ok_or("không tìm thấy tác vụ")?;
     app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
@@ -334,6 +359,10 @@ fn main() {
             extension_path,
             open_browser_extensions,
             open_extension_folder,
+            probe_url,
+            free_space,
+            remember_dir,
+            extract_task,
             open_task,
             reveal_task,
             open_url,
@@ -373,7 +402,7 @@ fn main() {
                 loop {
                     match rx.recv().await {
                         Ok(ev) => {
-                            if let Event::Show = &ev {
+                            if matches!(&ev, Event::Show | Event::Ask { .. }) {
                                 show_main(&handle);
                             }
                             let _ = handle.emit("rg-event", &ev);

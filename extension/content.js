@@ -2,11 +2,10 @@
 (() => {
   if (window.__rustgetContent) return;
   window.__rustgetContent = true;
-  let cfg = { floatBtn: true, smallBtn: false, bypassKey: "Alt" };
-  const load = () => chrome.storage.sync.get(["floatBtn", "smallBtn", "bypassKey"]).then((s) => { cfg = { ...cfg, ...s }; });
+  let cfg = { floatBtn: true, smallBtn: false, bypassKey: "Alt", lang: "vi" };
+  const load = () => chrome.storage.sync.get(["floatBtn", "smallBtn", "bypassKey", "lang"]).then((s) => { cfg = { ...cfg, ...s }; });
   load();
   chrome.storage.onChanged.addListener(load);
-  const vi = (navigator.language || "").toLowerCase().startsWith("vi");
 
   // --- bypass: hold the key while clicking a link to keep the download in the browser
   document.addEventListener("click", (e) => {
@@ -35,7 +34,7 @@
     if (r.width < 160 || r.height < 90 || r.bottom < 0 || r.top > innerHeight) return (host.style.display = "none");
     host.style.display = "block";
     btn.className = cfg.smallBtn ? "small" : "";
-    root.querySelector("span").textContent = vi ? "Tải xuống" : "Download";
+    root.querySelector("span").textContent = cfg.lang === "en" ? "Download" : "Tải xuống";
     const w = host.offsetWidth || 90;
     host.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.right - w - 10)) + "px";
     host.style.top = Math.max(4, r.top + 10) + "px";

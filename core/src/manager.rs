@@ -161,6 +161,7 @@ impl Manager {
         if !matches!(s.layout.as_str(), "omniget" | "prism") {
             s.layout = "omniget".into();
         }
+        s.recent_dirs.truncate(8);
         s.bg_blur = s.bg_blur.min(40);
         s.bg_dim = s.bg_dim.min(90);
         if s.bridge_port < 1024 {
@@ -172,6 +173,29 @@ impl Manager {
         self.restart_services();
         self.schedule();
         Ok(())
+    }
+
+    /// Remember a save folder (and, optionally, as the folder of a category) without
+    /// restarting the background services.
+    pub fn remember_dir(&self, category: Option<String>, dir: PathBuf) {
+        let snapshot = {
+            let mut s = self.0.settings.write().unwrap();
+            s.recent_dirs.retain(|d| d != &dir);
+            s.recent_dirs.insert(0, dir.clone());
+            s.recent_dirs.truncate(8);
+            if let Some(c) = category.filter(|c| !c.is_empty()) {
+                s.category_dirs.insert(c, dir);
+            }
+            s.clone()
+        };
+        if let Ok(j) = serde_json::to_string_pretty(&snapshot) {
+            let _ = std::fs::write(self.0.data_dir.join("settings.json"), j);
+        }
+    }
+
+    pub async fn probe(&self, url: &str, referer: Option<String>) -> Result<crate::probe::ProbeInfo, String> {
+        let s = self.settings();
+        crate::probe::probe(url, referer, &s.user_agent, &s.proxy).await
     }
 
     fn persist(&self) {
@@ -279,6 +303,7 @@ impl Manager {
             error: None,
             file: None,
             created_at: now_secs(),
+            note: req.note.clone().filter(|n| !n.trim().is_empty()),
         };
         let mut req = req;
         req.url = url;
@@ -664,6 +689,8 @@ impl Manager {
         serde_json::json!({
             "ytdlp": ver,
             "ffmpeg": ff.is_some(),
+            "ytdlp_path": ytdlp::describe(&y),
+            "ffmpeg_path": ff.as_deref().map(ytdlp::describe),
             "torrent": cfg!(feature = "torrent"),
             "bridge_port": s.bridge_port,
             "version": env!("CARGO_PKG_VERSION"),
